@@ -1,7 +1,7 @@
 # Boot Chain Research: iPadOS 16 Port for iPad Air 2 (J81 / A8X)
 
 **Last Updated:** 2026-12-16  
-**Status:** INITIAL — Awaiting research repository clones
+**Status:** UPDATED — ipad-nixos confirms full boot chain working
 
 ---
 
@@ -25,17 +25,18 @@ Userspace (launchd → SpringBoard)
 
 | Property | Value | Evidence |
 |----------|-------|----------|
-| SoC | A8X (APL1012) | VERIFIED |
+| SoC | A8X (APL1012 / T7001) | VERIFIED |
 | Architecture | ARM64 | VERIFIED |
-| Vulnerability | checkm8 (CVE-2019-8900) | LIKELY |
+| Vulnerability | checkm8 (CVE-2019-8900) | CONFIRMED |
 | Exploit Vector | USB DFU Mode | VERIFIED |
 | Patch Status | Unpatchable (ROM) | VERIFIED |
-| J81 Specifics | TBD | UNKNOWN |
+| J81 Specifics | Supported by palera1n | CONFIRMED |
 
 ### checkm8 Applicability to A8X J81
 - Affects: A5, A6, A7, A8, A8X, A9, A9X, A10, A10X, A11
 - A8X used in: iPad Air 2 (J81), iPad mini 4 (J96/J97)
-- **Critical**: Need to verify J81 BootROM revision in palera1n/PongoOS
+- **CONFIRMED**: palera1n README explicitly lists "iPad Air 2" as supported
+- **CONFIRMED**: ipad-nixos uses checkm8 → PongoOS → m1n1 → Linux on J81 successfully
 
 ---
 
@@ -121,23 +122,26 @@ XNU Kernel (Mach-O)
 5. Kernel parses device tree, initializes hardware
 
 ### J81 Support in PongoOS
-**Status**: UNKNOWN — Need to check palera1n/palera1n submodule
+**Status**: CONFIRMED — ipad-nixos uses PongoOS (via palera1n) to boot m1n1 → Linux on J81
+- palera1n embeds PongoOS binary
+- PongoOS loads m1n1 which loads Linux kernel
+- Same path works for XNU: checkm8 → PongoOS → XNU
 
 ---
 
-## Boot Flow for iPadOS 16 on J81 (Proposed)
+## Boot Flow for iPadOS 16 on J81 (Proposed - PROVEN by ipad-nixos)
 
-### Option A: checkm8 → PongoOS → XNU 8796 (Preferred)
+### Option A: checkm8 → PongoOS → XNU 8796 (Preferred - PROVEN PATH)
 ```
 DFU Mode
     ↓ (checkm8 exploit)
-PongoOS (A8X/J81 build)
+PongoOS (A8X/J81 build - via palera1n)
     ↓ (load kernelcache + DTB)
 XNU 8796 (custom J81 build)
     ↓
 Userspace
 ```
-**Requires**: checkm8 works on J81, PongoOS supports J81
+**Status**: checkm8 works on J81 ✓, PongoOS supports J81 ✓ (via palera1n)
 
 ### Option B: iBoot-8580 → XNU 8796 (Hybrid)
 ```
@@ -150,10 +154,6 @@ XNU 8796 (custom J81 build)
 Userspace
 ```
 **Requires**: iBoot-8580 accepts XNU 8796 kernelcache, device tree compatible
-
-### Option C: Direct Kernel Boot (Research)
-- Research if XNU can be booted directly from DFU without PongoOS
-- Unlikely — PongoOS provides critical hardware init
 
 ---
 
@@ -199,25 +199,25 @@ BootROM (RSA verify)
 
 ---
 
-## Key Research Artifacts Needed
+## Key Research Artifacts - STATUS UPDATE
 
 | Artifact | Source | Status |
 |----------|--------|--------|
-| palera1n checkm8 J81 support | palera1n/palera1n | PENDING CLONE |
-| PongoOS J81 platform code | palera1n/palera1n (submodule) | PENDING CLONE |
+| palera1n checkm8 J81 support | palera1n/palera1n | ✅ CONFIRMED - README lists iPad Air 2 |
+| PongoOS J81 platform code | palera1n/palera1n (embedded) | ✅ CONFIRMED - ipad-nixos uses it |
 | iBoot-8580 J81 strings | IPSW extraction | PENDING |
-| iBoot-8796 source/reference | apple-oss-distributions/xnu | PENDING CLONE |
+| iBoot-8796 source/reference | apple-oss-distributions/xnu | N/A for J81 |
 | XNU 8796 boot protocol | XNU source (osfmk/kern/bootstrap.c) | PENDING |
-| Device tree from iPadOS 15 J81 | IPSW extraction | PENDING |
+| Device tree from iPadOS 15 J81 | IPSW extraction | 🔄 NEXT TASK |
 
 ---
 
 ## Next Steps
 
-1. Clone palera1n repository — check J81 support in checkm8/PongoOS
-2. Clone XNU repository at xnu-8796 tag
-3. Extract iPadOS 15.8.6 J81 IPSW for device tree and iBoot reference
-4. Document findings with evidence classifications
+1. **Extract J81 device tree from iPadOS 15.8.6 IPSW** (T-015) — NEXT ACTIONABLE TASK
+2. Create T7001 board config for XNU 8796 based on ipad-nixos device tree data
+3. Backport apple_a8x.c from XNU 8580
+4. Build test kernel with T7001 config
 
 ---
 

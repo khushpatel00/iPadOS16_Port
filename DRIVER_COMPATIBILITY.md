@@ -1,7 +1,7 @@
 # Driver Compatibility: iPadOS 16 Port for iPad Air 2 (J81 / A8X)
 
 **Last Updated:** 2026-12-16  
-**Status:** INITIAL — Awaiting hardware reconnaissance and XNU analysis
+**Status:** UPDATED — Hardware-verified driver list from ipad-nixos
 
 ---
 
@@ -12,330 +12,275 @@
 **Approach**:
 1. Analyze iPadOS 15 J81 KEXTs (from kernelcache) for reference implementations
 2. Cross-reference with XNU 8796 IOKit APIs
-3. Implement/adapt using XNU patterns
-4. Test incrementally
+3. **Use ipad-nixos hardware-verified register maps and initialization sequences as primary reference**
+4. Implement/adapt using XNU patterns
+5. Test incrementally
 
 ---
 
-## Driver Inventory
+## Driver Inventory (HARDWARE-VERIFIED by ipad-nixos)
 
-| Driver | iPadOS 15 KEXT | iPadOS 16 KEXT | Status | Priority | Notes |
-|--------|----------------|----------------|--------|----------|-------|
-| PMIC | ApplePMIC? | ? | UNKNOWN | CRITICAL | Power, charging, sleep |
-| Display | AppleDisplay? | ? | UNKNOWN | CRITICAL | Framebuffer, DPHY |
-| Touch | AppleTouch? | ? | UNKNOWN | CRITICAL | Input, gestures |
-| Touch ID | AppleTouchID? | ? | UNKNOWN | HIGH | SEP communication |
-| Storage | AppleStorage? | ? | UNKNOWN | CRITICAL | NAND/NVMe |
-| GPU | AppleGPU? | ? | UNKNOWN | HIGH | PowerVR G13G |
-| WiFi/BT | AppleWiFi? | ? | UNKNOWN | HIGH | Broadcom BCM43455 |
-| Audio | AppleAudio? | ? | UNKNOWN | MEDIUM | CODEC, DSP |
-| Camera | AppleCamera? | ? | UNKNOWN | LOW | ISP, sensors |
-| Sensors | AppleSensors? | ? | UNKNOWN | MEDIUM | Accel, gyro, ALS |
-| USB/PD | AppleUSB? | ? | UNKNOWN | MEDIUM | USB 2.0, PD |
-| SEP | AppleSEP? | ? | UNKNOWN | HIGH | Secure Enclave |
+| Driver | Linux Driver | iPadOS 15 KEXT | iPadOS 16 KEXT | Status | Priority | Notes |
+|--------|--------------|----------------|----------------|--------|----------|-------|
+| PMIC | `apple-d2207-pmu` | AppleD2207PMU? | ? | CONFIRMED | CRITICAL | D2207 @ I2C 0x3C, RTC/backlight/charger working |
+| Display | `adbe` (Orchard) | AppleDisplay? | ? | CONFIRMED | CRITICAL | 60 Hz scanout, no CPU copy |
+| Touch | `spi-apple` + `apple_z2` | AppleTouch? | ? | CONFIRMED | CRITICAL | SPI3 @ 0x20a08c000, IRQ 155, CS0 PIN51 func 1 |
+| Touch ID | (via SEP) | AppleTouchID? | ? | CONFIRMED | HIGH | FPC1020, SEP communication |
+| Storage | `ans1` (Nick Chan) | AppleASP? | ? | CONFIRMED | CRITICAL | ANS1 @ 0x208040000, 10 namespaces, RTKit fw |
+| GPU | `pvr_apple` (Orchard) | AppleGPU? | ? | CONFIRMED | HIGH | T7001 @ 0x201000000, 365-550 MHz, Rogue |
+| WiFi | `brcmfmac` | AppleWiFi? | ? | CONFIRMED | HIGH | BCM4350 PCIe Port 1, firmware from ADT |
+| Bluetooth | `hci_uart` + `btbcm` | AppleBluetooth? | ? | CONFIRMED | HIGH | BCM4350 on UART3, needs PMIC GPIO2 |
+| Audio | (none working) | AppleAudio? | ? | OPEN | MEDIUM | No sound card yet (ipad-nixos open) |
+| Camera | (not started) | AppleCamera? | ? | UNKNOWN | LOW | ISP, sensors |
+| Sensors | `iio` drivers | AppleSensors? | ? | PARTIAL | MEDIUM | Light sensor working, others unknown |
+| USB | `dwc2` | AppleUSB? | ? | CONFIRMED | MEDIUM | DWC2 with DMA (Hoolock kernel) |
+| SEP | (via mailbox) | AppleSEP? | ? | UNKNOWN | HIGH | Mailbox/shared memory |
 
 ---
 
-## PMIC Driver (ApplePMIC)
+## PMIC Driver (AppleD2207PMU) - HARDWARE VERIFIED
 
 ### Function
 - Voltage regulation (CPU, GPU, RAM, peripherals)
-- Battery charging management
+- Battery charging management (D2207 integrated charger)
 - Power sequencing (on/off/sleep)
 - Thermal management
-- Fuel gauge
+- Fuel gauge (via HDQ on UART5)
+- RTC
+- Backlight control (PWM)
 
-### iPadOS 15 Reference
-- Compatible: `apple,pmic-d221` (hypothetical)
-- Interface: I2C/SPI
-- Registers: Voltage rails, interrupts, status
+### Hardware Details (ipad-nixos verified)
+- **Compatible**: `apple,d2207-pmu`
+- **Interface**: I2C @ 0x3C
+- **Registers Verified**:
+  - `0x04c0` — Input current limit (100/500/1000/2100/2400 mA) — **WRITABLE, CHANGES CHARGE CURRENT**
+  - `0x0010` bit 2 — USB input current suspend bit
+  - `0x03e6` / `0x0402` — GPIO2 (Bluetooth power enable)
+  - `0x04cf` — Constant charge current max
+- **Charging**: 1000 mA (0x4a) achieves `Charging` status, net ~100-115 mA charge rate
+- **Backlight**: PWM via PMIC, visually confirmed dimming
+- **RTC**: Sets system clock from hardware time
 
 ### XNU 8796 Adaptation
 - IOPMPowerSource / IOPMBattery
 - IOPlatformPowerManagement
-- Driver matching via device tree `compatible`
-
-### Unknowns
-- Exact PMIC model on J81
-- Register map
-- Sleep/wake sequencing
+- Driver matching via device tree `compatible = "apple,d2207-pmu"`
+- **Key insight**: `0x04c0` is the primary charge control register; `0x0010` bit 2 suspends USB input
 
 ---
 
-## Display Driver (AppleDisplay / AppleDPHY)
+## Display Driver (AppleT7001Display / adbe) - HARDWARE VERIFIED
 
 ### Function
-- Display controller initialization
+- Display controller initialization (adbe - Apple Display Backend Engine)
 - Panel timing (2048×1536 @ 60Hz)
-- MIPI-DSI / DPHY configuration
-- Backlight control (PWM)
+- Framebuffer scanout from GPU (zero-copy)
+- Backlight control (via PMIC PWM)
 - Brightness/gamma
 
-### iPadOS 15 Reference
-- Compatible: `apple,display-dpi` or `apple,dp`
-- Panel: `apple,panel-j81`
-- Backlight: `apple,backlight`
+### Hardware Details (ipad-nixos verified)
+- **Compatible**: `apple,t7001-adbe`
+- **Driver**: Orchard's `adbe` DRM driver
+- **Scanout**: 60.0 Hz KMS flips, zero CPU copy
+- **GPU Integration**: Scans GPU frames directly (pvr_apple → adbe)
+- **Panel**: 9.7" 2048×1536 IPS
 
 ### XNU 8796 Adaptation
 - IOFramebuffer / IODisplay
 - IOGraphicsFamily
-- AppleDPHY / AppleDisplayPipe
-
-### Unknowns
-- Exact display controller IP
-- Panel timings (need from device tree)
-- DPHY lane configuration
+- **Port Orchard's adbe kernel driver** to XNU IOKit
+- Backlight via PMIC D2207 PWM
 
 ---
 
-## Touch Driver (AppleTouch / AppleMultitouch)
+## Touch Driver (AppleS5L8960XSPI + AppleZ2Touch) - HARDWARE VERIFIED
 
 ### Function
-- Touch controller communication (SPI/I2C)
+- SPI3 controller communication
+- Touch ASIC (Apple Z2) bring-up
 - Touch event processing
-- Gesture recognition (basic)
+- Gesture recognition
 - Coordinate transformation
 - Interrupt handling
 
-### iPadOS 15 Reference
-- Compatible: `apple,touch-j81` (hypothetical)
-- Interface: SPI (likely)
-- Protocol: Custom or standard (FT5x06, etc.)
+### Hardware Details (ipad-nixos verified)
+- **SPI3 Controller**: `apple,s5l8960x-spi` @ 0x20a08c000, IRQ 155
+- **CS0 Pinmux**: PIN51 function 1 (periph1) — **CONFIRMED on hardware**
+- **Touch ASIC**: Apple Z2 (FPC?) — compatible `apple,j81-touchscreen`
+- **Bring-up Sequence** (from AppleMultitouchSPIJ82.kext):
+  - `ref-clk-div-addr/-val`
+  - `const-cal-addr/-val` (swapped based on chip version)
+  - `clk32-clock-enable-addr/-val` (when non-zero)
+- **KLCT (PMGR Gate)**: 8µs enable, 100µs disable, 32.768 kHz target (divisor 732 @ 24 MHz)
+- **PMGR Gate Index**: Not yet pinned — but may not block bring-up
 
 ### XNU 8796 Adaptation
 - IOHIDFamily
 - AppleMultitouchDriver
-- IOHIDEventService
-
-### Unknowns
-- Touch controller model
-- SPI bus / chip select
-- Interrupt GPIO
+- **Port Linux `spi-apple.c` + `apple_z2.c` to XNU IOKit**
+- **Critical**: Add `apple,j81-touchscreen` to match tables to avoid NULL deref
 
 ---
 
-## Touch ID Driver (AppleTouchID / AppleSEP)
+## Storage Driver (AppleASP / ans1) - HARDWARE VERIFIED
 
 ### Function
-- Fingerprint sensor communication (SPI)
-- Secure element communication (SEP)
-- Enrollment/verification flow
-- Key management
-
-### iPadOS 15 Reference
-- Sensor: FPC1020 (1st Gen)
-- Compatible: `fpc,fpc1020` or `apple,touchid-fpc1020`
-- SEP communication via mailbox
-
-### XNU 8796 Adaptation
-- AppleSEPManager
-- IOSEPManager
-- BiometricKit userspace
-
-### Critical Unknown
-- SEP firmware compatibility (iPadOS 15 SEP vs iPadOS 16 kernel)
-
----
-
-## Storage Driver (AppleStorage / AppleNVMe / AppleANS)
-
-### Function
-- NAND controller management
-- NVMe/ANS protocol
+- NAND controller management (ANS1 / ASP - Apple Storage Processor)
+- RTKit firmware communication
 - Wear leveling, ECC
-- Partition management
+- Partition management (10 namespaces)
 - Encryption (APFS)
 
-### iPadOS 15 Reference
-- Compatible: `apple,ans2` or `apple,nvme`
-- Controller: Apple custom (ANS2) or NVMe
+### Hardware Details (ipad-nixos verified)
+- **Compatible**: `apple,asp` (ANS1)
+- **Register Base**: 0x208040000
+- **Namespaces (10)**: EFFACE, NVRAM, SYSCFG, PANICLOG, LLB, UTILDM, CTRLBITS, FW, DM, USERAREA
+- **USERAREA**: 128 GB (example), read-only mount working
+- **RTKit Firmware**: Required for ASP operation (EFFACE/NVRAM/SYSCFG/PANICLOG/LLB/UTILDM/CTRLBITS/FW/DM traffic)
+- **Apple's ASP Driver**: `com.apple.driver.ASPSupportNodes`, `AppleStorageProcessorNodes-195.3.1` (iOS 8.1 kernelcache)
 
 ### XNU 8796 Adaptation
 - IOStorageFamily
-- IONVMeFamily (if NVMe)
-- AppleANS2 (if custom)
-
-### Unknowns
-- Exact controller (ANS2 vs NVMe)
-- NAND geometry
-- Encryption keys
+- **Port Linux `ans1` driver** (Nick Chan's work) to XNU IOKit
+- **Critical**: Remove unconditional write unlock, mark all namespaces read-only initially
+- **Apple's behavior**: `SetWritable` called conditionally, not unconditionally
 
 ---
 
-## GPU Driver (AppleGPU / PowerVR G13G)
+## GPU Driver (AppleT7001GPU / pvr_apple) - HARDWARE VERIFIED
 
 ### Function
-- GPU initialization
-- Memory management (VRAM/GTT)
-- Command submission
-- Interrupt handling
-- Power management
-- Firmware loading
+- GPU initialization (PowerVR G13G / T7001 / Rogue)
+- Memory management (VRAM/GTT/BIF)
+- Command submission (CDM/TDM/PDS)
+- Interrupt handling (IRQ 134-138)
+- Power management (PMGR gate 124 - PS_GFX)
+- Firmware loading (`apple/gfx-t7001.bin`)
 
-### iPadOS 15 Reference
-- KEXT: AppleGPUDriver, AppleG13G
-- Firmware: PowerVR G13G firmware blobs
-- Userspace: Metal, OpenGL ES, Core Animation
+### Hardware Details (ipad-nixos verified)
+- **Compatible**: `apple,t7001-gpu`
+- **Register Base**: 0x201000000
+- **Register Regions**:
+  - `rgx` (Rogue): 0x201000000 - 0x2010FFFFF (1 MB)
+  - `fender` (Apple power): 0x201e00000 - 0x201eFFFFF (1 MB)
+  - `pmgr` (PS_GFX): 0x20e000000 - 0x20e03FFFF (256 KB)
+  - `bridges` (2x): 0x201f00000 - 0x202000FFF (1 MB)
+- **Interrupts**: AIC_IRQ 134, 135, 136, 137, 138 (firmware SW_SET)
+- **Firmware**: `apple/gfx-t7001.bin` (extracted, driver keys layout on hash)
+- **OPP Table**: 365/450/500/550 MHz + half-clock states
+- **Power Domain**: PS_GFX (PMGR gate 124), PS_DWI must stay always-on
+- **No DART/IOMMU**: GPU uses own Rogue MMU (BIF_CAT_BASE0), 36-bit DMA mask
 
 ### XNU 8796 Adaptation
-- AppleGPUDriver (major rewrite likely)
-- AGX firmware interface (if Apple GPU) — but A8X is PowerVR
-- **Major Challenge**: PowerVR G13G is Imagination Tech, not Apple GPU
-
-### Unknowns
-- PowerVR G13G kernel driver source (closed)
-- Firmware blob format
-- Register map
-- Userspace library compatibility
+- **Port Orchard's `pvr_apple` kernel driver** to XNU IOKit
+- **Kernel portion only**: DRM/KMS driver, memory management, command submission
+- **Userspace**: Mesa PVR driver (Orchard's Mesa A8 Vulkan)
+- **Key insight**: Kernel driver achieves 60 Hz scanout with zero-copy
 
 ---
 
-## WiFi/BT Driver (AppleWiFi / Broadcom)
+## WiFi/BT Driver (AppleBCM4350 / brcmfmac) - HARDWARE VERIFIED
 
 ### Function
-- BCM43455 initialization
+- BCM4350 WiFi (PCIe) + BT (UART3)
 - Firmware loading
 - MAC/PHY configuration
 - 802.11ac / BT 4.2
 - Coexistence
 
-### iPadOS 15 Reference
-- Compatible: `brcm,bcm43455`
-- Interface: SDIO or PCIe
-- Firmware: brcm/firmware
+### Hardware Details (ipad-nixos verified)
+- **WiFi**: BCM4350 on **PCIe Port 1** (not SDIO!)
+- **BT**: BCM4350 on **UART3** @ 0x20a0cc000
+- **PCIe Controller**: `apcie` @ ADT-verified addresses
+- **PMIC GPIO2**: Bluetooth power enable (I2C 0x3C, register 0x03e6/0x0402)
+- **Firmware**: From ADT (brcmfmac reads firmware names from device tree)
+- **DART/IOMMU**: Required for PCIe (AppleDART driver)
 
 ### XNU 8796 Adaptation
-- IO80211Family
-- AppleBCMWLAN
-- IOBluetoothFamily
-
-### Unknowns
-- Exact interface (SDIO vs PCIe)
-- Firmware version compatibility
+- IO80211Family → port `brcmfmac` to XNU
+- IOBluetoothFamily → `hci_uart` + `btbcm` for UART3 transport
+- **PCIe Driver**: Port Linux `pcie-apple-t7000` (ipad-nixos stages 1-5)
+- **DART Driver**: Port Linux `apple-dart` (ipad-nixos resolved: needs `power-domains = <&ps_pcie>`)
 
 ---
 
-## Audio Driver (AppleAudio / AppleCODEC)
+## Bluetooth Transport (UART3) - HARDWARE VERIFIED
 
 ### Function
-- Audio CODEC initialization
-- I2S/PCM routing
-- Speaker amplifier
-- Microphone input
-- DSP (if present)
+- UART3 transport for BCM4350 BT controller
+- HCI command/event channel
+- Firmware download via HCI
 
-### iPadOS 15 Reference
-- Compatible: `apple,audio-codec`, `apple,amp`
-- Framework: IOAudioFamily
+### Hardware Details (ipad-nixos verified)
+- **UART3 Register**: 0x20a0cc000
+- **UART3 IRQ**: Verified working
+- **PMIC GPIO2**: Power enable for BT radio (I2C 0x3C)
+- **HCI**: `btattach` on `ttySAC1` registers `hci0`
+- **Status**: `hci0` registers, but chip silent — needs PMIC GPIO2 write
 
 ### XNU 8796 Adaptation
-- IOAudioFamily
-- AppleAudioEngine
-
-### Unknowns
-- CODEC model
-- DSP presence
+- `AppleT7001UART` driver for UART3
+- PMIC GPIO2 control via `AppleD2207PMU`
+- `btbcm` firmware download via HCI
 
 ---
 
-## Camera Driver (AppleCamera / ISP)
+## Battery Driver (BQ27xxx on HDQ/UART5) - HARDWARE VERIFIED
 
 ### Function
-- ISP initialization
-- Sensor configuration (MIPI-CSI2)
-- Frame capture
-- Format conversion
+- Battery fuel gauge (TI BQ27xxx)
+- HDQ single-wire protocol over UART5
+- Capacity, voltage, current, temperature reporting
 
-### iPadOS 15 Reference
-- Rear: 8MP, Front: 1.2MP
-- Compatible: `apple,isp`, `sony,imx*`
+### Hardware Details (ipad-nixos verified)
+- **UART5 Register**: 0x20a0e8000
+- **HDQ Protocol**: Single-wire, needs loopback (charger IC mux)
+- **Gauge**: TI BQ27xxx — identified via live `DEVICE_TYPE` readback
+- **Issue**: RX silence — charger IC HDQ mux not switched
+- **Serdev Fix**: Two-stop-bit support needed (mainline lacks, samsung_tty honors CSTOPB)
 
 ### XNU 8796 Adaptation
-- IOCameraFamily
-- AppleCameraInterface
-
-### Priority: LOW (defer)
+- `AppleT7001UART` for UART5
+- `AppleBQ27xxxHDQ` serdev frontend
+- PMIC HDQ mux control (charger IC `k48` node)
 
 ---
 
-## Sensors Driver (AppleSensors / AppleSMC)
+## USB Driver (AppleDWC2) - HARDWARE VERIFIED
 
 ### Function
-- Accelerometer (LSM6DS3?)
-- Gyroscope
-- Proximity/ALS
-- Barometer (BMP280?)
-- Magnetometer (AKM?)
+- USB 2.0 OTG (device/host)
+- Gadget mode (Ethernet, serial, etc.)
+- DMA support (required for bulk transfers)
 
-### iPadOS 15 Reference
-- Compatible: `st,lsm6ds3`, `bosch,bmp280`, `akm,ak09911`
-- Framework: IOAccelerometer, IOHID
+### Hardware Details (ipad-nixos verified)
+- **Controller**: `apple,t7001-usb` (DWC2) @ 0x20c100000
+- **DMA**: **Required** — historical kernel forced PIO, failed; Hoolock kernel enables DMA, works
+- **Gadget**: `g_ether` / configfs ECM/RNDIS working
+- **Networking**: USB Ethernet bidirectional, 0% ping loss
 
 ### XNU 8796 Adaptation
-- IOHIDFamily
-- AppleSMC / AppleSensors
-
-### Unknowns
-- Exact sensor models
-- I2C addresses
+- IOUSBHostFamily / IOUSBDeviceFamily
+- Port DWC2 with DMA enabled
+- Gadget drivers for development access
 
 ---
 
-## USB/PD Driver (AppleUSB / ApplePD)
+## Driver Development Checklist (UPDATED PRIORITY)
 
-### Function
-- USB 2.0 OTG
-- Power Delivery negotiation
-- Charging control
-- Accessory detection
-
-### iPadOS 15 Reference
-- Compatible: `apple,usb-phy`, `apple,pd`
-- Framework: IOUSBHostFamily
-
-### XNU 8796 Adaptation
-- IOUSBHostFamily
-- AppleUSBPHY
-
-### Unknowns
-- PD controller model
-- USB PHY type
-
----
-
-## SEP Driver (AppleSEP / IOSEP)
-
-### Function
-- Secure Enclave communication
-- Mailbox/register interface
-- Key derivation
-- Secure boot measurement
-- Touch ID data path
-
-### iPadOS 15 Reference
-- Compatible: `apple,sep`
-- Driver: AppleSEPManager, IOSEPManager
-
-### XNU 8796 Adaptation
-- Same framework, protocol may differ
-
-### Critical Unknown
-- SEP firmware version compatibility
-- Mailbox protocol changes
-
----
-
-## Driver Development Checklist
-
-For each driver:
-- [ ] Extract iPadOS 15 KEXT from kernelcache
-- [ ] Reverse-engineer KEXT (strings, IOKit classes, methods)
-- [ ] Extract device tree node (compatible, reg, interrupts)
-- [ ] Identify firmware blobs required
-- [ ] Map to XNU 8796 IOKit APIs
-- [ ] Implement minimal probe/attach
-- [ ] Test in QEMU (stub hardware)
-- [ ] Validate on hardware (when approved)
+For each driver (in priority order):
+- [ ] **PMIC (D2207)** — I2C 0x3C, charge control, RTC, backlight, GPIO2
+- [ ] **Display (adbe)** — 60 Hz scanout, GPU frame import, PMIC backlight
+- [ ] **Touch (SPI3 + Z2)** — SPI3 @ 0x20a08c000, bring-up sequence, KLCT gate
+- [ ] **Storage (ASP/ANS1)** — RTKit firmware, 10 namespaces, read-only first
+- [ ] **WiFi (PCIe + brcmfmac)** — PCIe controller, DART, firmware from ADT
+- [ ] **Bluetooth (UART3 + PMIC GPIO2)** — HCI transport, radio power enable
+- [ ] **GPU (pvr_apple)** — Rogue registers, firmware, PMGR gate 124, 36-bit DMA
+- [ ] **Battery (BQ27xxx HDQ)** — UART5, HDQ mux, two-stop-bit serdev
+- [ ] **USB (DWC2)** — DMA enabled, gadget support
+- [ ] **SEP** — Mailbox protocol, SEP firmware compatibility
+- [ ] **Audio** — CODEC, DSP (not yet working on Linux)
+- [ ] **Camera** — ISP, sensors (defer)
 
 ---
 
@@ -343,9 +288,9 @@ For each driver:
 
 1. Extract J81 kernelcache from iPadOS 15.8.6 IPSW
 2. Decompose kernelcache to individual KEXTs
-3. Analyze each J81-relevant KEXT
-4. Document findings per driver above
+3. Cross-reference with ipad-nixos register maps
+4. Start XNU driver implementation in priority order above
 
 ---
 
-*Update as driver analysis progresses.*
+*Updated with ipad-nixos hardware-verified driver details.*
