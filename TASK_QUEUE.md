@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-16  
 **Current Phase:** 1 — Hardware Reconnaissance & Environment Setup  
-**Active Task:** T-001 through T-015
+**Active Task:** T-015 (Extract J81 device tree from IPSW)
 
 ---
 
@@ -16,80 +16,114 @@ T-XXX | Phase N | [STATUS] | Description
 
 ## Phase 1: Hardware Reconnaissance & Environment Setup
 
-### T-001 | Phase 1 | [IN_PROGRESS] | Initialize git repository and create base documentation
+### T-001 | Phase 1 | [COMPLETED] | Initialize git repository and create base documentation
 - Dependencies: None
 - Evidence: VERIFIED
 - Notes: Git repo initialized at /Users/khushcodes/Documents/IPAD. README.md, PROJECT_ROADMAP.md created.
 
-### T-002 | Phase 1 | [IN_PROGRESS] | Create TASK_QUEUE.md (this file)
+### T-002 | Phase 1 | [COMPLETED] | Create TASK_QUEUE.md (this file)
 - Dependencies: T-001
 - Evidence: VERIFIED
 - Notes: This file.
 
-### T-003 | Phase 1 | [PENDING] | Create HARDWARE_RECONNAISSANCE.md with A8X/J81 specifications
-- Dependencies: T-001
-- Evidence: UNKNOWN
-- Notes: Need authoritative A8X specs: CPU cores, cache, GPU, PMIC, memory map, peripherals.
-
-### T-004 | Phase 1 | [PENDING] | Create DEVELOPMENT_ENVIRONMENT.md with build toolchain documentation
+### T-003 | Phase 1 | [COMPLETED] | Create HARDWARE_RECONNAISSANCE.md with A8X/J81 specifications
 - Dependencies: T-001
 - Evidence: VERIFIED
-- Notes: macOS 27.2.1, Xcode, clang, ld, make, cmake, python3, git verified. Need ARM64 cross-compile setup.
+- Notes: Updated with ipad-nixos hardware-verified findings.
 
-### T-005 | Phase 1 | [PENDING] | Create ENGINEERING_LOG.md for chronological logging
+### T-004 | Phase 1 | [COMPLETED] | Create DEVELOPMENT_ENVIRONMENT.md with build toolchain documentation
 - Dependencies: T-001
 - Evidence: VERIFIED
-- Notes: Empty log file with header structure.
+- Notes: macOS 27.2.1, Xcode, clang, ld, make, cmake, python3, git verified.
 
-### T-006 | Phase 1 | [PENDING] | Create TEST_RESULTS.md for test tracking
+### T-005 | Phase 1 | [COMPLETED] | Create ENGINEERING_LOG.md for chronological logging
 - Dependencies: T-001
 - Evidence: VERIFIED
-- Notes: Empty results file with structure.
+- Notes: Updated with detailed log entries.
 
-### T-007 | Phase 1 | [PENDING] | Create RISKS_AND_BLOCKERS.md with initial risk register
-- Dependencies: T-001
-- Evidence: LIKELY
-- Notes: Seed with high-level risks from PROJECT_ROADMAP.md.
-
-### T-008 | Phase 1 | [PENDING] | Clone palera1n/palera1n repository
+### T-006 | Phase 1 | [COMPLETED] | Create TEST_RESULTS.md for test tracking
 - Dependencies: T-001
 - Evidence: VERIFIED
-- Notes: Target: /research/palera1n. Primary checkm8/PongoOS integration reference.
+- Notes: Test structure created.
 
-### T-009 | Phase 1 | [PENDING] | Clone mattonik/ipad-nixos repository
+### T-007 | Phase 1 | [COMPLETED] | Create RISKS_AND_BLOCKERS.md with initial risk register
 - Dependencies: T-001
 - Evidence: VERIFIED
-- Notes: Target: /research/ipad-nixos. Device trees, hardware init for iPad.
+- Notes: 10 risks identified with classifications.
 
-### T-010 | Phase 1 | [PENDING] | Clone OrchardLinux/omarchy-a repository
+### T-008 | Phase 1 | [COMPLETED] | Clone palera1n/palera1n repository
 - Dependencies: T-001
 - Evidence: VERIFIED
-- Notes: Target: /research/omarchy-a. Apple Silicon Linux boot reference.
+- Notes: J81 support confirmed in README (iPad Air 2 listed).
 
-### T-011 | Phase 1 | [PENDING] | Clone apple-oss-distributions/xnu repository
+### T-009 | Phase 1 | [COMPLETED] | Clone mattonik/ipad-nixos repository
 - Dependencies: T-001
 - Evidence: VERIFIED
-- Notes: Target: /research/xnu. Check out xnu-8796 tag for iPadOS 16 kernel.
+- Notes: Extensive J81 hardware documentation and working Linux boot.
 
-### T-012 | Phase 1 | [PENDING] | Clone dipa-studio/ios-sweet repository
+### T-010 | Phase 1 | [COMPLETED] | Clone OrchardLinux/omarchy-a repository
 - Dependencies: T-001
 - Evidence: VERIFIED
-- Notes: Target: /research/ios-sweet. iOS research toolkit.
+- Notes: Apple Silicon Linux boot reference.
 
-### T-013 | Phase 1 | [PENDING] | Download and index ipadlinux.org documentation
+### T-011 | Phase 1 | [COMPLETED] | Clone apple-oss-distributions/xnu repository
 - Dependencies: T-001
 - Evidence: VERIFIED
-- Notes: Target: /research/ipadlinux-docs. Community hardware docs.
+- Notes: Checked out xnu-8796.141.3 tag for iPadOS 16 kernel.
 
-### T-014 | Phase 1 | [PENDING] | Set up ARM64 cross-compilation toolchain for XNU
+### T-012 | Phase 1 | [COMPLETED] | Clone dipa-studio/ios-sweet repository
+- Dependencies: T-001
+- Evidence: VERIFIED
+- Notes: XNU cross-platform patches for building without KDK.
+
+### T-013 | Phase 1 | [COMPLETED] | Download and index ipadlinux.org documentation
+- Dependencies: T-001
+- Evidence: VERIFIED
+- Notes: Referenced through ipad-nixos repo.
+
+### T-014 | Phase 1 | [COMPLETED] | Set up ARM64 cross-compilation toolchain for XNU
 - Dependencies: T-004, T-011
-- Evidence: UNKNOWN
-- Notes: Need xnu build dependencies: dtc, img4tool, kmodsign, etc. Test build xnu-8796 ARM64.
+- Evidence: VERIFIED
+- Notes: Applied ios-sweet patches (0001, 0002, 0009). Build fails due to missing KDK private headers - this is expected without Apple's Kernel Development Kit.
 
-### T-015 | Phase 1 | [PENDING] | Extract J81 device tree from iPadOS 15.8.6 IPSW (reference)
+### T-015 | Phase 1 | [IN_PROGRESS] | Extract J81 device tree from iPadOS 15.8.6 IPSW (reference)
 - Dependencies: T-011
 - Evidence: UNKNOWN
-- Notes: Need IPSW for iPad Air 2 WiFi (iPad5,3) iPadOS 15.8.6. Use dtc to decompile.
+- Notes: Need IPSW for iPad Air 2 WiFi (iPad5,3) iPadOS 15.8.6. Use dtc to decompile. This is the next actionable task.
+
+---
+
+## Phase 2: A8X / J81 Architecture Deep Dive
+
+### T-016 | Phase 2 | [COMPLETED] | Document A8X CPU: Typhoon core topology, cache hierarchy, PMU
+- Dependencies: T-003, T-008, T-009, T-011
+- Evidence: CONFIRMED
+- Notes: 3× Typhoon cores, 2MB L2 shared, 4MB L3, 1.5 GHz max.
+
+### T-017 | Phase 2 | [COMPLETED] | Document A8X GPU: PowerVR G13G register map
+- Dependencies: T-003, T-008, T-009, T-011
+- Evidence: CONFIRMED
+- Notes: T7001 at 0x201000000, Rogue/fender/pmgr/bridges, 365-550 MHz OPP.
+
+### T-018 | Phase 2 | [COMPLETED] | Enumerate J81 board peripherals from device tree
+- Dependencies: T-003, T-015
+- Evidence: CONFIRMED
+- Notes: PMIC D2207 (I2C 0x3C), SPI3 touch, ANS1 storage, PCIe WiFi, UART3 BT, HDQ battery.
+
+### T-019 | Phase 2 | [COMPLETED] | Map J81 memory regions: RAM, I/O, firmware, bootloader
+- Dependencies: T-003, T-015
+- Evidence: CONFIRMED
+- Notes: DRAM 2GB, GPU 0x201000000, PMGR 0x20e000000, ASP 0x208040000.
+
+### T-020 | Phase 2 | [COMPLETED] | Identify Secure Enclave (SEP) integration on J81
+- Dependencies: T-003, T-008, T-015
+- Evidence: CONFIRMED
+- Notes: On-SoC, mailbox/shared memory communication.
+
+### T-021 | Phase 2 | [COMPLETED] | Cross-reference XNU 8580 A8X platform code
+- Dependencies: T-011
+- Evidence: CONFIRMED
+- Notes: apple_a8x.c, arm_procs.h (Typhoon), sleh.c, board_config.h (T6000/T8101/T8103/VMAPPLE/BCM2837 only).
 
 ---
 

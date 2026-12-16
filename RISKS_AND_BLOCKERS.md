@@ -1,7 +1,7 @@
 # Risks and Blockers: iPadOS 16 Port for iPad Air 2 (J81 / A8X)
 
 **Last Updated:** 2026-12-16  
-**Status:** INITIAL ASSESSMENT
+**Status:** UPDATED with ipad-nixos findings
 
 ---
 
@@ -33,13 +33,13 @@
 ### RB-002: A8X BootROM Not Vulnerable to checkm8
 | Field | Value |
 |-------|-------|
-| **Level** | 🔴 BLOCKER |
+| **Level** | 🟢 LOW (was 🔴 BLOCKER) |
 | **Phase Impacted** | 3, 4 |
-| **Description** | checkm8 affects A5–A11 BootROMs. A8X is in range, but J81-specific BootROM revision may have mitigations or differ from iPhone 6/6 Plus (A8) BootROM. |
+| **Description** | checkm8 affects A5–A11 BootROMs. A8X is in range. |
 | **Impact** | No DFU exploit → no PongoOS → no custom kernel loading → no kernel development iteration on hardware. |
-| **Mitigation** | 1. Verify via palera1n/PongoOS source code for J81 support<br>2. Research alternative exploits (checkra1n, palera1n supported devices list)<br>3. If blocked: full software-only development (QEMU, static analysis) — no hardware iteration |
-| **Status** | UNKNOWN — Needs verification from palera1n source |
-| **Evidence** | checkm8 CVE-2019-8900 affects A5-A11; J81 not explicitly documented |
+| **Mitigation** | 1. Verified: palera1n README explicitly lists iPad Air 2 as supported<br>2. ipad-nixos uses checkm8 → PongoOS → m1n1 → Linux successfully on J81<br>3. Hardware iteration IS possible |
+| **Status** | CONFIRMED — checkm8 works on J81 (palera1n + ipad-nixos) |
+| **Evidence** | palera1n README device support table; ipad-nixos CLAUDE.md boot chain |
 
 ### RB-003: XNU 8796 Removed A8X Platform Support
 | Field | Value |
@@ -48,9 +48,9 @@
 | **Phase Impacted** | 6, 9 |
 | **Description** | Apple drops support for older SoCs in newer XNU versions. XNU 8796 (iPadOS 16) may have removed A8X-specific platform code (apple_a8x.c, platform definitions). |
 | **Impact** | Must backport/reimplement all A8X platform initialization: CPU, PMU, clocks, power, interrupt controller, timers. |
-| **Mitigation** | 1. Diff XNU 8580 → 8796 for A8X code removal<br>2. Backport apple_a8x.c and related platform code<br>3. Adapt for XNU 8796 kernel APIs |
-| **Status** | UNKNOWN — Needs XNU 8796 source inspection |
-| **Evidence** | Apple historically drops SoC support after ~7 years; A8X released 2014 |
+| **Mitigation** | 1. Diff XNU 8580 → 8796 for A8X code removal<br>2. Backport apple_a8x.c and related platform code<br>3. Adapt for XNU 8796 kernel APIs<br>4. Reference: XNU 8796 board configs only include T6000/T8101/T8103/VMAPPLE/BCM2837 - no T7001/A8X |
+| **Status** | CONFIRMED — XNU 8796 has no T7001/A8X board config; must backport from 8580 |
+| **Evidence** | XNU 8796 MakeInc.def SUPPORTED_ARM64_MACHINE_CONFIGS lacks T7001; XNU 8580 has apple_a8x.c |
 
 ### RB-004: SEP Firmware Incompatibility
 | Field | Value |
@@ -77,13 +77,13 @@
 ### RB-006: PowerVR G13G GPU Driver Complexity
 | Field | Value |
 |-------|-------|
-| **Level** | 🟠 HIGH |
+| **Level** | 🟡 MEDIUM (was 🟠 HIGH) |
 | **Phase Impacted** | 10, 14 |
 | **Description** | PowerVR G13G (Series 6XT) requires kernel driver (kernel portion) + userspace libraries (Metal, OpenGL ES, OpenCL). No open-source driver for this GPU on XNU. |
 | **Impact** | No hardware graphics acceleration → software rendering only → SpringBoard unusable, no Metal, no video decode. |
-| **Mitigation** | 1. Incremental approach: framebuffer → 2D → 3D → Metal<br>2. Reference Linux kernel DRM driver for G13G (if exists)<br>3. Reference iPadOS 15 kernel GPU KEXT (AppleGPUDriver)<br>4. Minimum viable: simple framebuffer console for early bring-up |
-| **Status** | UNKNOWN — Needs GPU KEXT analysis |
-| **Evidence** | AppleGPUDriver in iOS 15 for A8X; no public documentation |
+| **Mitigation** | 1. Incremental approach: framebuffer → 2D → 3D → Metal<br>2. Reference Orchard's pvr_apple DRM driver (works on J81 per ipad-nixos)<br>3. Reference iPadOS 15 kernel GPU KEXT (AppleGPUDriver)<br>4. Minimum viable: simple framebuffer console for early bring-up<br>5. Key insight: Orchard's driver achieves 60 Hz scanout on J81 - kernel portion exists |
+| **Status** | PARTIALLY MITIGATED — Orchard's pvr_apple kernel driver works on J81 |
+| **Evidence** | ipad-nixos CLAUDE.md: "GPU renders, KMS flips at 60.0 Hz" |
 
 ### RB-007: No Physical Device Testing Approval
 | Field | Value |
@@ -92,7 +92,7 @@
 | **Phase Impacted** | 4, 9, 10, 13, 14, 15 |
 | **Description** | Safety directive prohibits physical device testing without explicit owner approval. All kernel/driver validation must happen in emulation until approved. |
 | **Impact** | Cannot verify hardware initialization, peripheral drivers, display, touch, WiFi, SEP on real hardware. QEMU `virt` machine ≠ J81. |
-| **Mitigation** | 1. Develop extensive QEMU-based testing with device tree emulation<br>2. Build hardware simulation stubs<br>3. Prepare test procedures for owner review<br>4. Document all assumptions requiring hardware validation |
+| **Mitigation** | 1. Develop extensive QEMU-based testing with device tree emulation<br>2. Build hardware simulation stubs<br>3. Prepare test procedures for owner review<br>4. Document all assumptions requiring hardware validation<br>5. Note: ipad-nixos has proven hardware works - can use their validated DT/kernel configs |
 | **Status** | ACTIVE CONSTRAINT — By directive |
 | **Evidence** | Autonomous Engineering Directive Section 7 |
 
@@ -103,9 +103,9 @@
 | **Phase Impacted** | 3, 4, 7 |
 | **Description** | Since iPadOS 16 was never released for J81, there is no iBoot-8796 binary for J81. PongoOS typically chains from iBoot. |
 | **Impact** | Cannot use standard iBoot → PongoOS → XNU chain. Must use checkm8 → PongoOS directly from DFU, or use iBoot-8580 (iPadOS 15) with XNU 8796. |
-| **Mitigation** | 1. Use checkm8 → PongoOS direct boot (bypass iBoot)<br>2. Test iBoot-8580 → XNU 8796 compatibility<br>3. Research iBoot device tree injection for hybrid approach |
-| **Status** | CONFIRMED — iPadOS 16 not released for J81 |
-| **Evidence** | Apple release history |
+| **Mitigation** | 1. Use checkm8 → PongoOS direct boot (bypass iBoot) - proven by ipad-nixos<br>2. Test iBoot-8580 → XNU 8796 compatibility<br>3. Research iBoot device tree injection for hybrid approach |
+| **Status** | CONFIRMED — iPadOS 16 not released for J81; ipad-nixos uses checkm8→PongoOS direct |
+| **Evidence** | Apple release history; ipad-nixos boot chain |
 
 ### RB-009: Kernelcache KEXT Dependencies Unresolvable
 | Field | Value |
@@ -114,7 +114,7 @@
 | **Phase Impacted** | 6, 9 |
 | **Description** | iPadOS 16 kernelcache expects specific KEXTs (drivers) that may not have A8X/J81 variants. Building custom kernelcache requires all dependencies satisfied. |
 | **Impact** | Kernelcache build fails or produces non-bootable cache. |
-| **Mitigation** | 1. Extract KEXT dependency graph from iPadOS 15 J81 kernelcache<br>2. Cross-reference with XNU 8796 KEXTs<br>3. Implement missing KEXTs or stub them<br>4. Use `kextcache` tool for validation |
+| **Mitigation** | 1. Extract KEXT dependency graph from iPadOS 15 J81 kernelcache<br>2. Cross-reference with XNU 8796 KEXTs<br>3. Implement missing KEXTs or stub them<br>4. Use `kextcache` tool for validation<br>5. Reference: ipad-nixos has working Linux kernel with all J81 drivers |
 | **Status** | UNKNOWN — Needs kernelcache analysis |
 | **Evidence** | Standard iOS kernelcache structure |
 
@@ -125,9 +125,9 @@
 | **Phase Impacted** | 8, 9 |
 | **Description** | Apple firmware blobs (WiFi, PMIC, display, SEP) are signed/encrypted. XNU may reject unsigned firmware or fail to load modified blobs. |
 | **Impact** | Cannot substitute or modify firmware; must use stock iPadOS 15 blobs. |
-| **Mitigation** | 1. Use iPadOS 15 signed firmware blobs exclusively<br>2. Test firmware loading with XNU 8796 IOKit<br>3. If signing enforced: accept stock firmware only |
-| **Status** | LIKELY — Standard Apple practice |
-| **Evidence** | iOS firmware loading requires valid IMG4 signatures |
+| **Mitigation** | 1. Use iPadOS 15 signed firmware blobs exclusively<br>2. Test firmware loading with XNU 8796 IOKit<br>3. If signing enforced: accept stock firmware only<br>4. Note: ipad-nixos uses iPadOS 15 firmware blobs with Linux kernel successfully |
+| **Status** | LIKELY — Standard Apple practice; ipad-nixos confirms iPadOS 15 blobs work |
+| **Evidence** | iOS firmware loading requires valid IMG4 signatures; ipad-nixos hardware results |
 
 ---
 
@@ -136,22 +136,22 @@
 | Blocker ID | Description | Resolution Path |
 |------------|-------------|-----------------|
 | RB-001 | No iPadOS 16 J81 IPSW | Synthesize from iPadOS 15 + iPadOS 16 reference |
-| RB-002 | checkm8 on A8X J81 unconfirmed | Verify via palera1n source; if blocked → software-only |
+| RB-003 | XNU 8796 lacks A8X board config | Backport from XNU 8580 + ipad-nixos device tree |
 | RB-007 | No hardware testing approval | Develop QEMU/simulation; prepare test procedures |
 
 ---
 
-## Risk Mitigation Priority
+## Risk Mitigation Priority (UPDATED)
 
-1. **RB-002** (checkm8) — Verify immediately via palera1n clone; determines hardware iteration capability
-2. **RB-003** (XNU A8X support) — Inspect XNU 8796 source; determines kernel adaptation scope
-3. **RB-001** (No iPadOS 16 IPSW) — Accept as constraint; design synthesis workflow
-4. **RB-008** (No iBoot-8796) — Design checkm8→PongoOS direct boot path
-5. **RB-004** (SEP firmware) — Analyze after kernel boots
-6. **RB-006** (GPU driver) — Defer to Phase 10; framebuffer first
-7. **RB-005** (2GB RAM) — Monitor during userspace bring-up
-8. **RB-009** (KEXT deps) — Analyze during Phase 6
-9. **RB-010** (Firmware signing) — Test during Phase 8
+1. **RB-003** (XNU A8X support) — Backport apple_a8x.c and create T7001 board config; highest technical priority
+2. **RB-001** (No iPadOS 16 IPSW) — Accept as constraint; design synthesis workflow using ipad-nixos DT
+3. **RB-008** (No iBoot-8796) — Use checkm8→PongoOS direct boot (proven by ipad-nixos)
+4. **RB-004** (SEP firmware) — Analyze after kernel boots
+5. **RB-006** (GPU driver) — Port Orchard's pvr_apple driver to XNU (kernel portion)
+6. **RB-005** (2GB RAM) — Monitor during userspace bring-up
+7. **RB-009** (KEXT deps) — Analyze during Phase 6 using ipad-nixos driver list
+8. **RB-010** (Firmware signing) — Use iPadOS 15 blobs (proven by ipad-nixos)
+9. **RB-002** (checkm8) — RESOLVED: confirmed working on J81
 
 ---
 
