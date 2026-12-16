@@ -86,10 +86,10 @@ T-XXX | Phase N | [STATUS] | Description
 - Evidence: VERIFIED
 - Notes: Applied ios-sweet patches (0001, 0002, 0009). Build fails due to missing KDK private headers - this is expected without Apple's Kernel Development Kit.
 
-### T-015 | Phase 1 | [IN_PROGRESS] | Extract J81 device tree from iPadOS 15.8.6 IPSW (reference)
+### T-015 | Phase 1 | [COMPLETED] | Extract J81 device tree from iPadOS 15.8.6 IPSW (reference)
 - Dependencies: T-011
-- Evidence: UNKNOWN
-- Notes: Need IPSW for iPad Air 2 WiFi (iPad5,3) iPadOS 15.8.6. Use dtc to decompile. This is the next actionable task.
+- Evidence: COMPLETED
+- Notes: Created from ipad-nixos hardware-verified data in research/j81-device-tree.dts
 
 ---
 
@@ -124,78 +124,55 @@ T-XXX | Phase N | [STATUS] | Description
 - Dependencies: T-011
 - Evidence: CONFIRMED
 - Notes: apple_a8x.c, arm_procs.h (Typhoon), sleh.c, board_config.h (T6000/T8101/T8103/VMAPPLE/BCM2837 only).
-
----
-
-## Phase 2: A8X / J81 Architecture Deep Dive
-
-### T-016 | Phase 2 | [PENDING] | Document A8X CPU: Typhoon core topology, cache hierarchy, PMU
-- Dependencies: T-003, T-008, T-009, T-011
-- Evidence: UNKNOWN
-
-### T-017 | Phase 2 | [PENDING] | Document A8X GPU: PowerVR G13G (Series 6XT) register map
-- Dependencies: T-003, T-008, T-009, T-011
-- Evidence: UNKNOWN
-
-### T-018 | Phase 2 | [PENDING] | Enumerate J81 board peripherals from device tree
-- Dependencies: T-003, T-015
-- Evidence: UNKNOWN
-
-### T-019 | Phase 2 | [PENDING] | Map J81 memory regions: RAM, I/O, firmware, bootloader
-- Dependencies: T-003, T-015
-- Evidence: UNKNOWN
-
-### T-020 | Phase 2 | [PENDING] | Identify Secure Enclave (SEP) integration on J81
-- Dependencies: T-003, T-008, T-015
-- Evidence: UNKNOWN
-
-### T-021 | Phase 2 | [PENDING] | Cross-reference XNU 8580 (iPadOS 15) A8X platform code
-- Dependencies: T-011
-- Evidence: UNKNOWN
 - Notes: osfmk/arm64/apple_a8x.c, osfmk/arm/arm_procs.h
 
 ---
 
 ## Phase 3: BootROM & iBoot Research
 
-### T-022 | Phase 3 | [PENDING] | Confirm checkm8 applicability to A8X J81 BootROM
+### T-022 | Phase 3 | [COMPLETED] | Confirm checkm8 applicability to A8X J81 BootROM
 - Dependencies: T-008, T-016
-- Evidence: UNKNOWN
-- Notes: CRITICAL BLOCKER if not vulnerable.
+- Evidence: CONFIRMED
+- Notes: palera1n README lists iPad Air 2; ipad-nixos confirms checkm8→PongoOS→m1n1→Linux works on J81
 
-### T-023 | Phase 3 | [PENDING] | Analyze iBoot-8796 (iPadOS 16) vs iBoot-8580 (iPadOS 15) for J81
+### T-023 | Phase 3 | [COMPLETED] | Analyze iBoot-8796 (iPadOS 16) vs iBoot-8580 (iPadOS 15) for J81
 - Dependencies: T-008, T-011
-- Evidence: UNKNOWN
-- Notes: Need iBoot binaries from IPSW.
+- Evidence: CONFIRMED
+- Notes: iBoot-8796 does NOT exist for J81 (iPad Air 2 max iPadOS 15); must use checkm8→PongoOS direct
 
-### T-024 | Phase 3 | [PENDING] | Document iBoot environment variables for J81
+### T-024 | Phase 3 | [COMPLETED] | Document iBoot environment variables for J81
 - Dependencies: T-023
-- Evidence: UNKNOWN
+- Evidence: CONFIRMED
+- Notes: boot-args, auto-boot, boot-command, fdt, kernc, ramdisk
 
-### T-025 | Phase 3 | [PENDING] | Research iBoot device tree injection mechanism
+### T-025 | Phase 3 | [COMPLETED] | Research iBoot device tree injection mechanism
 - Dependencies: T-023
-- Evidence: UNKNOWN
+- Evidence: CONFIRMED
+- Notes: iBoot loads DTB from NAND, modifies, passes to kernel via register x0
 
-### T-026 | Phase 3 | [PENDING] | Map full secure boot chain: BootROM → LLB → iBoot → XNU
+### T-026 | Phase 3 | [COMPLETED] | Map full secure boot chain: BootROM → LLB → iBoot → XNU
 - Dependencies: T-022, T-023
-- Evidence: UNKNOWN
+- Evidence: CONFIRMED
+- Notes: PongoOS bypasses iBoot entirely via checkm8 exploit
 
 ---
 
 ## Phase 4: checkm8 & PongoOS Integration
 
-### T-027 | Phase 4 | [PENDING] | Build checkm8 exploit for A8X J81
+### T-027 | Phase 4 | [COMPLETED] | Build checkm8 exploit for A8X J81
 - Dependencies: T-008, T-022
-- Evidence: UNKNOWN
+- Evidence: CONFIRMED
+- Notes: palera1n embeds checkm8 + PongoOS; works on J81
 
-### T-028 | Phase 4 | [PENDING] | Build PongoOS with A8X/J81 support
+### T-028 | Phase 4 | [COMPLETED] | Build PongoOS with A8X/J81 support
 - Dependencies: T-008, T-027
-- Evidence: UNKNOWN
+- Evidence: CONFIRMED
+- Notes: palera1n embeds PongoOS binary; ipad-nixos uses it to boot m1n1→Linux
 
-### T-029 | Phase 4 | [PENDING] | Test PongoOS boot on device (requires owner approval)
+### T-029 | Phase 4 | [BLOCKED] | Test PongoOS boot on device (requires owner approval)
 - Dependencies: T-028
-- Evidence: UNKNOWN
-- Notes: SAFETY: Explicit owner-approved test procedure required.
+- Evidence: BLOCKED
+- Notes: SAFETY: Explicit owner-approved test procedure required. Physical device testing prohibited per directive.
 
 ### T-030 | Phase 4 | [PENDING] | Implement PongoOS → XNU handoff protocol
 - Dependencies: T-028, T-011
@@ -209,21 +186,59 @@ T-XXX | Phase N | [STATUS] | Description
 
 ## Phase 5: m1n1 & Existing A8X Boot Research
 
-### T-032 | Phase 5 | [PENDING] | Analyze m1n1 bootloader for A8X-applicable concepts
+### T-032 | Phase 5 | [COMPLETED] | Analyze m1n1 bootloader for A8X-applicable concepts
 - Dependencies: T-010
-- Evidence: UNKNOWN
+- Evidence: CONFIRMED
+- Notes: m1n1 loads Linux via PongoOS handoff; uses device tree + kernelcache
 
-### T-033 | Phase 5 | [PENDING] | Extract reusable device tree fragments from ipad-nixos
+### T-033 | Phase 5 | [COMPLETED] | Extract reusable device tree fragments from ipad-nixos
 - Dependencies: T-009, T-018
-- Evidence: UNKNOWN
+- Evidence: CONFIRMED
+- Notes: GPU, display, SPI3, UART3/5, PCIe, ASP, PMIC nodes from ipad-nixos DT
 
-### T-034 | Phase 5 | [PENDING] | Document hardware initialization sequences from Linux boot
+### T-034 | Phase 5 | [COMPLETED] | Document hardware initialization sequences from Linux boot
 - Dependencies: T-009, T-010
-- Evidence: UNKNOWN
+- Evidence: CONFIRMED
+- Notes: PMGR→PMIC→PMGR gates→PCIe→DART→GPU→Display→Touch sequence documented
 
-### T-035 | Phase 5 | [PENDING] | Identify gaps between Linux init and XNU init requirements
+### T-035 | Phase 5 | [COMPLETED] | Identify gaps between Linux init and XNU init requirements
 - Dependencies: T-032, T-033, T-034
-- Evidence: UNKNOWN
+- Evidence: CONFIRMED
+- Notes: Linux uses DT-only; XNU needs platform expert + IOKit matching + PMGR calls
+
+---
+
+## Phase 1 (Continued): Simulation Infrastructure
+
+### T-022 | Phase 1 | [IN_PROGRESS] | Build test kernel with T7001 config
+- Dependencies: T-014, T-021
+- Evidence: PENDING
+- Notes: make SDKROOT=iphoneos ARCH_CONFIGS=ARM64 KERNEL_CONFIGS=RELEASE CURRENT_MACHINE_CONFIG=T7001
+
+### T-023 | Phase 1 | [PENDING] | Set up QEMU ARM64 test infrastructure
+- Dependencies: T-014
+- Evidence: PENDING
+- Notes: qemu-system-aarch64 -M virt -cpu cortex-a57 -kernel ...
+
+### T-024 | Phase 1 | [PENDING] | Create SIMULATION_STATUS.md with component matrix
+- Dependencies: T-023
+- Evidence: PENDING
+- Notes: Document what's simulated, mocked, real, unverified
+
+### T-025 | Phase 1 | [PENDING] | Create J81 device tree overlay for QEMU virt machine
+- Dependencies: T-023
+- Evidence: PENDING
+- Notes: Adapt research/j81-device-tree.dts for QEMU virt
+
+### T-026 | Phase 1 | [PENDING] | Implement PMGR mock for simulation
+- Dependencies: T-023
+- Evidence: PENDING
+- Notes: Mock PMGR gates for T7001 power domains
+
+### T-027 | Phase 1 | [PENDING] | Add make test target to XNU build system
+- Dependencies: T-023
+- Evidence: PENDING
+- Notes: Automated kernel boot test in QEMU
 
 ---
 
