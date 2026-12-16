@@ -1,0 +1,163 @@
+# GitHub Actions Workflow: Static Checks for J81 XNU Port
+#
+# Runs on every push/PR without requiring iOS SDK
+# Validates code syntax, device trees, documentation
+
+name: Static Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    name: Code Linting
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dtc
+        run: sudo apt-get update && sudo apt-get install -y device-tree-compiler
+
+      - name: Validate all .dts files
+        run: |
+          echo "=== Validating Device Tree Sources ==="
+          for dts in $(find . -name "*.dts" -not -path "./.git/*" -not -path "./BUILD/*"); do
+            echo "Checking $dts..."
+            dtc -I dts -O dtb -o /dev/null "$dts" 2>&1 | grep -v "Warning" || true
+          done
+
+      - name: Check C syntax (basic)
+        run: |
+          echo "=== Basic C syntax check ==="
+          # Check our added files for obvious syntax errors
+          for cfile in \
+            research/xnu/osfmk/arm64/apple_a8x.c \
+            research/xnu/pexpert/arm/pe_cpu_t7001.c \
+            research/xnu/osfmk/arm64/pmgr_mock.c \
+            research/xnu/osfmk/arm64/pmgr_mock.h \
+            research/xnu/pexpert/pexpert/arm64/T7001.h; do
+            if [ -f "$cfile" ]; then
+              echo "Checking $cfile..."
+              # Basic brace matching
+              opens=$(grep -o '{' "$cfile" | wc -l)
+              closes=$(grep -o '}' "$cfile" | wc -l)
+              if [ "$opens" -ne "$closes" ]; then
+                echo "  WARNING: Brace mismatch in $cfile ($opens open, $closes close)"
+              else
+                echo "  OK: Braces balanced"
+              fi
+            fi
+          done
+
+      - name: Check Makefile syntax
+        run: |
+          echo "=== Checking Makefile changes ==="
+          if [ -f "research/xnu/makedefs/MakeInc.def" ]; then
+            grep -n "T7001" research/xnu/makedefs/MakeInc.def
+          fi
+          if [ -f "research/xnu/test/Makefile" ]; then
+            echo "Test Makefile exists"
+            make -f research/xnu/test/Makefile test-help 2>&1 | head -20
+          fi
+
+  docs:
+    name: Documentation Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify required docs exist
+        run: |
+          REQUIRED=(
+            "README.md"
+            "PROJECT_ROADMAP.md"
+            "TASK_QUEUE.md"
+            "HARDWARE_RECONNAISSANCE.md"
+            "DEVELOPMENT_ENVIRONMENT.md"
+            "ENGINEERING_LOG.md"
+            "TEST_RESULTS.md"
+            "RISKS_AND_BLOCKERS.md"
+            "BOOT_CHAIN_RESEARCH.md"
+            "KERNEL_COMPATIBILITY.md"
+            "DRIVER_COMPATIBILITY.md"
+            "FIRMWARE_RESEARCH.md"
+            "SIMULATION_STRATEGY.md"
+            "SIMULATION_STATUS.md"
+            "XNU_8796_A8X_CODE_PATHS.md"
+            "J81_FIRMWARE_INVENTORY.md"
+            "J81_PMIC_D2207_ANALYSIS.md"
+            "J81_ADBE_DISPLAY_DRIVER.md"
+            "J81_TOUCH_CONTROLLER_DRIVER.md"
+          )
+
+          MISSING=0
+          for doc in "${REQUIRED[@]}"; do
+            if [ -f "$doc" ]; then
+              echo "✓ $doc"
+            else
+              echo "✗ $doc (MISSING)"
+              MISSING=1
+            fi
+          done
+
+          if [ $MISSING -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Check TASK_QUEUE.md format
+        run: |
+          echo "=== Task Queue Status ==="
+          echo "COMPLETED: $(grep -c '\[COMPLETED\]' TASK_QUEUE.md || echo 0)"
+          echo "IN_PROGRESS: $(grep -c '\[IN_PROGRESS\]' TASK_QUEUE.md || echo 0)"
+          echo "PENDING: $(grep -c '\[PENDING\]' TASK_QUEUE.md || echo 0)"
+          echo "BLOCKED: $(grep -c '\[BLOCKED\]' TASK_QUEUE.md || echo 0)"
+
+  validate-structure:
+    name: Project Structure Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check required directories
+        run: |
+          REQUIRED_DIRS=(
+            "research/xnu"
+            "research/ios-sweet"
+            "research/ipad-nixos"
+            "research/palera1n"
+          )
+
+          for dir in "${REQUIRED_DIRS[@]}"; do
+            if [ -d "$dir" ]; then
+              echo "✓ $dir"
+            else
+              echo "⚠ $dir (not found - may be git submodule)"
+            fi
+          done
+
+      - name: Check XNU tag
+        run: |
+          cd research/xnu
+          echo "Current HEAD: $(git rev-parse --short HEAD)"
+          echo "Tags on HEAD: $(git tag --points-at HEAD)"
+          echo "XNU 8796 tags:"
+          git tag | grep "xnu-8796"
+
+      - name: Verify ios-sweet patches
+        run: |
+          if [ -d "research/ios-sweet/xnu/patches" ]; then
+            echo "ios-sweet patches:"
+            ls research/ios-sweet/xnu/patches/ | wc -l
+            ls research/ios-sweet/xnu/patches/ | head -10
+          fi

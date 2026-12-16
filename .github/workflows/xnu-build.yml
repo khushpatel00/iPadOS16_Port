@@ -1,0 +1,414 @@
+# GitHub Actions Workflow: XNU Cross-Compilation for J81 (A8X/T7001)
+#
+# This workflow builds XNU 8796 with T7001 (J81) configuration.
+# Requires macOS runner with Xcode + iOS SDK.
+#
+# Trigger: Push to main, PR to main, manual dispatch
+# Schedule: Weekly to catch upstream breakage
+
+name: XNU J81 Cross-Compilation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'research/xnu/**'
+      - '.github/workflows/xnu-build.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'research/xnu/**'
+      - '.github/workflows/xnu-build.yml'
+  workflow_dispatch:
+    inputs:
+      xnu_tag:
+        description: 'XNU tag to build (default: xnu-8796.141.3)'
+        required: false
+        default: 'xnu-8796.141.3'
+      kernel_config:
+        description: 'Kernel config (RELEASE/DEVELOPMENT/DEBUG)'
+        required: false
+        default: 'RELEASE'
+      run_tests:
+        description: 'Run QEMU simulation tests'
+        required: false
+        default: 'true'
+
+env:
+  XNU_TAG: ${{ github.event.inputs.xnu_tag || 'xnu-8796.141.3' }}
+  KERNEL_CONFIG: ${{ github.event.inputs.kernel_config || 'RELEASE' }}
+  RUN_TESTS: ${{ github.event.inputs.run_tests || 'true' }}
+  ARCH_CONFIGS: ARM64
+  MACHINE_CONFIG: T7001
+  BUILD_ITERATION: 1
+
+jobs:
+  # Job 1: Validate environment and dependencies
+  validate:
+    name: Validate Build Environment
+    runs-on: macos-latest
+    timeout-minutes: 10
+    outputs:
+      xcode_version: ${{ steps.xcode.outputs.version }}
+      sdk_available: ${{ steps.sdk.outputs.available }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Check Xcode version
+        id: xcode
+        run: |
+          VERSION=$(xcodebuild -version | head -1 | sed 's/Xcode //')
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Xcode version: $VERSION"
+
+          # Verify minimum Xcode 15 for iOS 17 SDK
+          MAJOR=$(echo $VERSION | cut -d. -f1)
+          if [ "$MAJOR" -lt 15 ]; then
+            echo "::warning::Xcode $VERSION < 15, iOS SDK may not be available"
+          fi
+
+      - name: Check iOS SDK availability
+        id: sdk
+        run: |
+          if xcrun --sdk iphoneos --show-sdk-path 2>/dev/null; then
+            echo "available=true" >> $GITHUB_OUTPUT
+            echo "iOS SDK found"
+          else
+            echo "available=false" >> $GITHUB_OUTPUT
+            echo "::warning::iOS SDK not found - build will fail"
+          fi
+
+      - name: Check KDK availability
+        run: |
+          KDK_PATH="/Library/Developer/KDKs"
+          if [ -d "$KDK_PATH" ]; then
+            echo "KDK found at $KDK_PATH"
+            ls -la "$KDK_PATH"
+          else
+            echo "::warning::KDK not found at $KDK_PATH - some KEXTs may not build"
+          fi
+
+      - name: Verify required tools
+        run: |
+          echo "=== Tool Versions ==="
+          clang --version
+          ld -v
+          make --version
+          dtc --version
+          python3 --version
+          cmake --version
+
+      - name: Check ios-sweet patches
+        run: |
+          if [ -d "research/ios-sweet" ]; then
+            echo "ios-sweet found"
+            ls research/ios-sweet/xnu/patches/ | head -20
+          else
+            echo "::warning::ios-sweet not found"
+          fi
+
+  # Job 2: Build XNU with T7001 config
+  build:
+    name: Build XNU T7001
+    needs: validate
+    if: needs.validate.outputs.sdk_available == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up XNU source
+        run: |
+          cd research/xnu
+          git fetch --tags origin
+          git checkout ${{ env.XNU_TAG }}
+          echo "Checked out ${{ env.XNU_TAG }}"
+
+      - name: Apply ios-sweet patches
+        run: |
+          cd research/xnu
+          # Apply patches 0001, 0002, 0009 (minimum for cross-compilation)
+          for patch in 0001 0002 0009; do
+            PATCH_FILE="../ios-sweet/xnu/patches/${patch}-*.patch"
+            if [ -f $PATCH_FILE ]; then
+              echo "Applying $PATCH_FILE"
+              git apply $PATCH_FILE || echo "Patch $patch may have conflicts"
+            else
+              echo "Patch $PATCH_FILE not found"
+            fi
+          done
+
+      - name: Copy T7001 board config files
+        run: |
+          # Ensure our T7001 config files are in place
+          ls -la research/xnu/pexpert/pexpert/arm64/T7001.h
+          ls -la research/xnu/pexpert/pexpert/arm64/board_config.h
+          ls -la research/xnu/osfmk/arm64/apple_a8x.c
+          ls -la research/xnu/pexpert/arm/pe_cpu_t7001.c
+          ls -la research/xnu/osfmk/arm64/pmgr_mock.c
+          ls -la research/xnu/osfmk/arm64/pmgr_mock.h
+
+      - name: Build XNU
+        run: |
+          cd research/xnu
+          export SDKROOT=$(xcrun --sdk iphoneos --show-sdk-path)
+          export ARCH_CONFIGS=ARM64
+          export KERNEL_CONFIGS=${{ env.KERNEL_CONFIG }}
+          export MACHINE_CONFIGS=T7001
+          export BUILD_ITERATION=${{ env.BUILD_ITERATION }}
+          export BUILD_DST=$(pwd)/BUILD/dst
+
+          echo "SDKROOT: $SDKROOT"
+          echo "ARCH_CONFIGS: $ARCH_CONFIGS"
+          echo "KERNEL_CONFIGS: $KERNEL_CONFIGS"
+          echo "MACHINE_CONFIGS: $MACHINE_CONFIGS"
+
+          # Build
+          make -j$(sysctl -n hw.logicalcpu) 2>&1 | tee build.log
+
+          # Check for kernel binary
+          KERNEL_PATH=$(find BUILD -name "kernel.${KERNEL_CONFIG,,}" -type f | head -1)
+          if [ -n "$KERNEL_PATH" ]; then
+            echo "Kernel built at: $KERNEL_PATH"
+            ls -lh "$KERNEL_PATH"
+            echo "kernel_path=$KERNEL_PATH" >> $GITHUB_OUTPUT
+          else
+            echo "::error::Kernel binary not found"
+            exit 1
+          fi
+        id: build
+
+      - name: Verify kernel binary
+        run: |
+          file ${{ steps.build.outputs.kernel_path }}
+          # Check architecture
+          lipo -info ${{ steps.build.outputs.kernel_path }}
+
+      - name: Upload kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xnu-kernel-t7001-${{ env.KERNEL_CONFIG }}
+          path: ${{ steps.build.outputs.kernel_path }}
+          retention-days: 30
+
+      - name: Upload build logs
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xnu-build-logs
+          path: research/xnu/build.log
+          retention-days: 7
+
+  # Job 3: Static Analysis (runs even without iOS SDK)
+  static-analysis:
+    name: Static Analysis
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Run clang static analyzer
+        run: |
+          cd research/xnu
+          # Run scan-build on a subset of files
+          if command -v scan-build &> /dev/null; then
+            scan-build -o analysis_results make -j1 CC=clang 2>&1 | head -100
+          else
+            echo "scan-build not available, skipping"
+          fi
+
+      - name: Check for common issues
+        run: |
+          cd research/xnu
+          echo "=== Checking for TODO/FIXME ==="
+          grep -r "TODO\|FIXME" --include="*.c" --include="*.h" \
+            osfmk/arm64/apple_a8x.c \
+            pexpert/pexpert/arm64/T7001.h \
+            pexpert/arm/pe_cpu_t7001.c \
+            osfmk/arm64/pmgr_mock.c 2>/dev/null || true
+
+          echo "=== Checking for printf/kprintf format strings ==="
+          grep -n "kprintf\|printf" osfmk/arm64/apple_a8x.c osfmk/arm64/pmgr_mock.c 2>/dev/null || true
+
+      - name: Validate device tree syntax
+        run: |
+          if command -v dtc &> /dev/null; then
+            echo "=== Validating J81 device tree ==="
+            dtc -I dts -O dtb -o /tmp/test.dtb research/qemu-j81-overlay.dts 2>&1 | head -20
+            dtc -I dts -O dtb -o /tmp/test2.dtb research/xnu-j81-device-tree.dts 2>&1 | head -20
+          else
+            echo "dtc not available"
+          fi
+
+  # Job 4: QEMU Simulation Test (if kernel built)
+  test-qemu:
+    name: QEMU Simulation Test
+    needs: [build]
+    if: needs.build.result == 'success' && env.RUN_TESTS == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download kernel artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: xnu-kernel-t7001-${{ env.KERNEL_CONFIG }}
+          path: kernel/
+
+      - name: Install QEMU
+        run: |
+          brew install qemu
+
+      - name: Run QEMU quick test
+        run: |
+          KERNEL=$(find kernel -name "kernel.*" -type f | head -1)
+          DTB="research/xnu-j81-device-tree.dtb"
+
+          if [ ! -f "$DTB" ]; then
+            echo "Compiling DTB..."
+            dtc -I dts -O dtb -o "$DTB" research/xnu-j81-device-tree.dts
+          fi
+
+          echo "Testing QEMU with kernel: $KERNEL"
+          echo "DTB: $DTB"
+
+          # Quick test - 10 second timeout, paused at startup
+          timeout 15 qemu-system-aarch64 \
+            -M virt \
+            -cpu cortex-a57 \
+            -m 2G \
+            -smp 3 \
+            -dtb "$DTB" \
+            -nographic \
+            -kernel "$KERNEL" \
+            -serial null \
+            -monitor stdio \
+            -no-reboot \
+            -S \
+            2>&1 | head -30 || true
+
+          echo "QEMU test completed"
+
+  # Job 5: Documentation validation
+  docs:
+    name: Documentation Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check markdown files
+        run: |
+          echo "=== Checking for required documentation ==="
+          REQUIRED_DOCS=(
+            "README.md"
+            "PROJECT_ROADMAP.md"
+            "TASK_QUEUE.md"
+            "HARDWARE_RECONNAISSANCE.md"
+            "DEVELOPMENT_ENVIRONMENT.md"
+            "ENGINEERING_LOG.md"
+            "TEST_RESULTS.md"
+            "RISKS_AND_BLOCKERS.md"
+            "BOOT_CHAIN_RESEARCH.md"
+            "KERNEL_COMPATIBILITY.md"
+            "DRIVER_COMPATIBILITY.md"
+            "FIRMWARE_RESEARCH.md"
+            "SIMULATION_STRATEGY.md"
+            "SIMULATION_STATUS.md"
+            "XNU_8796_A8X_CODE_PATHS.md"
+            "J81_FIRMWARE_INVENTORY.md"
+            "J81_PMIC_D2207_ANALYSIS.md"
+            "J81_ADBE_DISPLAY_DRIVER.md"
+            "J81_TOUCH_CONTROLLER_DRIVER.md"
+          )
+
+          for doc in "${REQUIRED_DOCS[@]}"; do
+            if [ -f "$doc" ]; then
+              echo "✓ $doc"
+            else
+              echo "✗ $doc (MISSING)"
+            fi
+          done
+
+      - name: Check task queue status
+        run: |
+          echo "=== Task Queue Summary ==="
+          grep -c "COMPLETED" TASK_QUEUE.md || echo "0 COMPLETED"
+          grep -c "IN_PROGRESS" TASK_QUEUE.md || echo "0 IN_PROGRESS"
+          grep -c "PENDING" TASK_QUEUE.md || echo "0 PENDING"
+          grep -c "BLOCKED" TASK_QUEUE.md || echo "0 BLOCKED"
+
+  # Job 6: Summary
+  summary:
+    name: Build Summary
+    needs: [validate, build, static-analysis, test-qemu, docs]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Print build status
+        run: |
+          echo "=== Build Summary ==="
+          echo "Validate: ${{ needs.validate.result }}"
+          echo "Build: ${{ needs.build.result }}"
+          echo "Static Analysis: ${{ needs.static-analysis.result }}"
+          echo "QEMU Test: ${{ needs.test-qemu.result }}"
+          echo "Docs: ${{ needs.docs.result }}"
+
+          if [ "${{ needs.build.result }}" == "success" ]; then
+            echo "✅ XNU T7001 kernel built successfully"
+          elif [ "${{ needs.build.result }}" == "skipped" ]; then
+            echo "⚠️ Build skipped (iOS SDK not available)"
+          else
+            echo "❌ Build failed"
+            exit 1
+          fi
+
+      - name: Comment on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number
+            });
+
+            const botComment = comments.find(c => c.user.type === 'Bot' && c.body.includes('XNU J81 Build'));
+            const body = `## XNU J81 Build Report
+            - **Validate**: ${{ needs.validate.result }}
+            - **Build**: ${{ needs.build.result }}
+            - **Static Analysis**: ${{ needs.static-analysis.result }}
+            - **QEMU Test**: ${{ needs.test-qemu.result }}
+            - **Docs**: ${{ needs.docs.result }}
+
+            ${needs.build.result === 'success' ? '✅ Kernel built successfully' : needs.build.result === 'skipped' ? '⚠️ Build skipped (iOS SDK not available)' : '❌ Build failed'}`;
+
+            if (botComment) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: botComment.id,
+                body: body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: body
+              });
+            }

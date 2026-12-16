@@ -1,0 +1,486 @@
+/*
+ * J81 (iPad Air 2 Wi-Fi) Device Tree for XNU 8796
+ *
+ * This is the XNU-compatible device tree format for the J81 platform.
+ * Based on ipad-nixos hardware-verified data and ios-sweet platform expert patterns.
+ *
+ * XNU uses this device tree for:
+ * 1. Platform expert matching (IOPlatformExpert)
+ * 2. Device tree parsing for driver probe (IOService matching)
+ * 3. Interrupt controller configuration
+ * 4. Power management domain setup
+ * 5. Memory map and CPU topology
+ *
+ * Compatible strings for XNU platform matching:
+ *   "apple,j81"     - Primary J81 board identifier
+ *   "apple,t7001"   - SoC identifier (A8X/T7001)
+ *   "arm64"         - Architecture
+ */
+
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+
+/ {
+    /* Core identification for XNU platform expert */
+    compatible = "apple,j81", "apple,t7001", "arm64";
+    #address-cells = <2>;
+    #size-cells = <2>;
+    model = "iPad Air 2 (Wi-Fi)";
+
+    chosen {
+        /* Boot arguments for XNU kernel */
+        bootargs = "-v debug=0x144 kernelsuffix=j81";
+        stdout-path = "serial0:115200n8";
+        /* XNU-specific properties */
+        kernelcache-uuid = "J81-KERNELCACHE-UUID";
+        board-id = "J81AP";
+        platform-name = "t7001";
+    };
+
+    /* Memory map - 2GB LPDDR3 at physical address 0 */
+    memory@0 {
+        device_type = "memory";
+        reg = <0x0 0x00000000 0x0 0x80000000>; /* 2 GB */
+    };
+
+    /* CPU topology - 3x Typhoon cores, single cluster */
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        cpu@0 {
+            device_type = "cpu";
+            compatible = "apple,typhoon", "arm,cortex-a57";
+            reg = <0>;
+            enable-method = "psci";
+            cpu-id = <0>;
+            clocks = <&pmgr 0>;
+            clock-names = "cpu";
+            operating-points-v2 = <&cpu_opp>;
+            status = "okay";
+            /* Apple-specific properties */
+            apple,cluster-id = <0>;
+            apple,core-id = <0>;
+        };
+
+        cpu@1 {
+            device_type = "cpu";
+            compatible = "apple,typhoon", "arm,cortex-a57";
+            reg = <1>;
+            enable-method = "psci";
+            cpu-id = <1>;
+            clocks = <&pmgr 0>;
+            clock-names = "cpu";
+            operating-points-v2 = <&cpu_opp>;
+            status = "okay";
+            apple,cluster-id = <0>;
+            apple,core-id = <1>;
+        };
+
+        cpu@2 {
+            device_type = "cpu";
+            compatible = "apple,typhoon", "arm,cortex-a57";
+            reg = <2>;
+            enable-method = "psci";
+            cpu-id = <2>;
+            clocks = <&pmgr 0>;
+            clock-names = "cpu";
+            operating-points-v2 = <&cpu_opp>;
+            status = "okay";
+            apple,cluster-id = <0>;
+            apple,core-id = <2>;
+        };
+    };
+
+    /* CPU Operating Points (OPP) - Typhoon frequencies */
+    cpu_opp: opp-table-cpu {
+        compatible = "operating-points-v2";
+        opp-600000000 {
+            opp-hz = /bits/ 64 <600000000>;
+            opp-level = <0>;
+            opp-microvolt = <850000>;
+            opp-microvolt-l2 = <850000>;
+        };
+        opp-800000000 {
+            opp-hz = /bits/ 64 <800000000>;
+            opp-level = <1>;
+            opp-microvolt = <900000>;
+            opp-microvolt-l2 = <900000>;
+        };
+        opp-1000000000 {
+            opp-hz = /bits/ 64 <1000000000>;
+            opp-level = <2>;
+            opp-microvolt = <950000>;
+            opp-microvolt-l2 = <950000>;
+        };
+        opp-1200000000 {
+            opp-hz = /bits/ 64 <1200000000>;
+            opp-level = <3>;
+            opp-microvolt = <1000000>;
+            opp-microvolt-l2 = <1000000>;
+        };
+        opp-1500000000 {
+            opp-hz = /bits/ 64 <1500000000>;
+            opp-level = <4>;
+            opp-microvolt = <1100000>;
+            opp-microvolt-l2 = <1100000>;
+        };
+    };
+
+    /* SoC container for all J81 devices */
+    soc {
+        compatible = "apple,t7001", "simple-bus";
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+
+        /* Apple Interrupt Controller (AIC) - GICv3 based */
+        aic: interrupt-controller@20e400000 {
+            compatible = "apple,aic-t7001";
+            reg = <0x2 0x0e400000 0x0 0x400000>;
+            interrupt-controller;
+            #interrupt-cells = <3>;
+            interrupt-parent = <&aic>;
+            status = "okay";
+            /* AIC-specific properties for XNU */
+            apple,gic-version = <3>;
+            apple,gicd-base = <0x2 0x0e400000>;
+            apple,gicr-base = <0x2 0x0e480000>;
+            apple,its-base = <0x2 0x0e500000>;
+        };
+
+        /* Power Manager (PMGR) */
+        pmgr: power-manager@20e000000 {
+            compatible = "apple,pmgr-t7001";
+            reg = <0x2 0x0e000000 0x0 0x40000>;
+            #power-domain-cells = <1>;
+            #clock-cells = <1>;
+            #reset-cells = <1>;
+            status = "okay";
+
+            /* Key PMGR gates referenced by drivers */
+            ps_gfx: power-domain@7c {
+                reg = <124>; /* PS_GFX - GPU */
+                status = "okay";
+            };
+
+            ps_disp: power-domain@7d {
+                reg = <125>; /* PS_DISP - Display */
+                status = "okay";
+            };
+
+            ps_dwi: power-domain@7e {
+                reg = <126>; /* PS_DWI - Display Wrapper (always-on) */
+                status = "okay";
+            };
+
+            ps_pcie: power-domain@7f {
+                reg = <127>; /* PS_PCIE - PCIe */
+                status = "okay";
+            };
+        };
+
+        /* D2207 PMIC (I2C address 0x3C) */
+        pmic@3c {
+            compatible = "apple,d2207-pmu";
+            reg = <0x3c>;
+            status = "okay";
+
+            /* RTC */
+            rtc {
+                compatible = "apple,d2207-rtc";
+                status = "okay";
+            };
+
+            /* Backlight PWM */
+            backlight {
+                compatible = "apple,d2207-backlight";
+                pwm-names = "backlight";
+                status = "okay";
+            };
+
+            /* Charger control */
+            charger {
+                compatible = "apple,d2207-charger";
+                status = "okay";
+            };
+
+            /* GPIO2 - Bluetooth power enable */
+            gpio2 {
+                compatible = "apple,d2207-gpio";
+                gpio-controller;
+                #gpio-cells = <2>;
+                status = "okay";
+            };
+        };
+
+        /* GPU - PowerVR G13G / T7001 (Rogue) */
+        gpu: gpu@201000000 {
+            compatible = "apple,t7001-gpu";
+            reg = <0x2 0x01000000 0x0 0x100000>,   /* rgx: Rogue registers */
+                  <0x2 0x01e00000 0x0 0x100000>,   /* fender: Apple power block */
+                  <0x2 0x0e000000 0x0 0x40000>,    /* pmgr: PS_GFX, PLL, MISC_ACG */
+                  <0x2 0x01f00000 0x0 0x101000>;   /* bridges: two bridges */
+            reg-names = "rgx", "fender", "pmgr", "bridges";
+            interrupt-parent = <&aic>;
+            interrupts = <GIC_SPI 134 IRQ_TYPE_LEVEL_HIGH>,
+                         <GIC_SPI 135 IRQ_TYPE_LEVEL_HIGH>,
+                         <GIC_SPI 136 IRQ_TYPE_LEVEL_HIGH>,
+                         <GIC_SPI 137 IRQ_TYPE_LEVEL_HIGH>,
+                         <GIC_SPI 138 IRQ_TYPE_LEVEL_HIGH>; /* firmware interrupt */
+            firmware-name = "apple/gfx-t7001.bin";
+            power-domains = <&pmgr 124>; /* PS_GFX gate */
+            operating-points-v2 = <&gpu_opp>;
+            status = "okay";
+
+            /* GPU to Display connection */
+            ports {
+                #address-cells = <1>;
+                #size-cells = <0>;
+                port@0 {
+                    reg = <0>;
+                    gpu_out: endpoint {
+                        remote-endpoint = <&display_out>;
+                    };
+                };
+            };
+        };
+
+        gpu_opp: opp-table-gpu {
+            compatible = "operating-points-v2";
+            opp-365000000 { opp-hz = /bits/ 64 <365000000>; opp-level = <1>; };
+            opp-450000000 { opp-hz = /bits/ 64 <450000000>; opp-level = <2>; };
+            opp-500000000 { opp-hz = /bits/ 64 <500000000>; opp-level = <3>; };
+            opp-550000000 { opp-hz = /bits/ 64 <550000000>; opp-level = <4>; };
+        };
+
+        /* Display Controller (adbe - Apple Display Bus Engine) */
+        display: display@20e800000 {
+            compatible = "apple,t7001-adbe";
+            reg = <0x2 0x0e800000 0x0 0x100000>;
+            interrupt-parent = <&aic>;
+            interrupts = <GIC_SPI 130 IRQ_TYPE_LEVEL_HIGH>;
+            power-domains = <&pmgr 125>; /* PS_DISP gate */
+            status = "okay";
+            ports {
+                #address-cells = <1>;
+                #size-cells = <0>;
+                port@0 {
+                    reg = <0>;
+                    display_out: endpoint {
+                        remote-endpoint = <&gpu_out>;
+                    };
+                };
+            };
+        };
+
+        /* SPI3 Touch Controller */
+        spi3: spi@20a08c000 {
+            compatible = "apple,s5l8960x-spi";
+            reg = <0x2 0x0a08c000 0x0 0x1000>;
+            interrupt-parent = <&aic>;
+            interrupts = <GIC_SPI 155 IRQ_TYPE_LEVEL_HIGH>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 0>;
+            pinctrl-names = "default";
+            pinctrl-0 = <&spi3_pins>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            status = "okay";
+
+            touch@0 {
+                compatible = "apple,j81-touchscreen";
+                reg = <0>;
+                spi-max-frequency = <10000000>;
+                interrupt-parent = <&aic>;
+                interrupts = <GIC_SPI 156 IRQ_TYPE_LEVEL_HIGH>;
+                /* Touch bring-up registers (from AppleMultitouchSPIJ82.kext) */
+                ref-clk-div-addr = <0x...>;
+                ref-clk-div-val = <0x...>;
+                const-cal-addr = <0x...>;
+                const-cal-val = <0x...>;
+                clk32-clock-enable-addr = <0x...>;
+                clk32-clock-enable-val = <0x1>;
+                fw-execute-addr = <0x...>;
+                cal-dl-addr = <0x...>;
+                prox-cal-addr = <0x...>;
+                status = "okay";
+            };
+        };
+
+        /* UART3 - Bluetooth Transport */
+        uart3: serial@20a0cc000 {
+            compatible = "apple,t7001-uart";
+            reg = <0x2 0x0a0cc000 0x0 0x1000>;
+            interrupt-parent = <&aic>;
+            interrupts = <GIC_SPI 157 IRQ_TYPE_LEVEL_HIGH>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 0>;
+            pinctrl-names = "default";
+            pinctrl-0 = <&uart3_pins>;
+            status = "okay";
+        };
+
+        /* UART5 - Battery HDQ (Single-wire) */
+        uart5: serial@20a0e8000 {
+            compatible = "apple,t7001-uart";
+            reg = <0x2 0x0a0e8000 0x0 0x1000>;
+            interrupt-parent = <&aic>;
+            interrupts = <GIC_SPI 158 IRQ_TYPE_LEVEL_HIGH>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 0>;
+            pinctrl-names = "default";
+            pinctrl-0 = <&uart5_pins>;
+            status = "okay";
+
+            battery@0 {
+                compatible = "ti,bq27xxx";
+                reg = <0>;
+                /* HDQ protocol via serdev */
+                status = "okay";
+            };
+        };
+
+        /* USB DWC2 Controller */
+        usb: usb@20c100000 {
+            compatible = "apple,t7001-dwc2";
+            reg = <0x2 0x0c100000 0x0 0x100000>;
+            interrupt-parent = <&aic>;
+            interrupts = <GIC_SPI 159 IRQ_TYPE_LEVEL_HIGH>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 0>;
+            phys = <&usb_phy>;
+            phy-names = "usb2-phy";
+            status = "okay";
+        };
+
+        usb_phy: phy@20c200000 {
+            compatible = "apple,t7001-usb-phy";
+            reg = <0x2 0x0c200000 0x0 0x10000>;
+            #phy-cells = <0>;
+            status = "okay";
+        };
+
+        /* ASP/ANS1 Storage Controller */
+        asp: storage@208040000 {
+            compatible = "apple,asp";
+            reg = <0x2 0x08040000 0x0 0x100000>;
+            interrupt-parent = <&aic>;
+            interrupts = <GIC_SPI 160 IRQ_TYPE_LEVEL_HIGH>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 0>;
+            firmware-name = "apple/rtkit-asp.bin";
+            status = "okay";
+        };
+
+        /* PCIe Controller (WiFi BCM4350) */
+        pcie: pcie@20d000000 {
+            compatible = "apple,t7001-pcie";
+            reg = <0x2 0x0d000000 0x0 0x100000>;
+            interrupt-parent = <&aic>;
+            interrupts = <GIC_SPI 161 IRQ_TYPE_LEVEL_HIGH>,
+                         <GIC_SPI 162 IRQ_TYPE_LEVEL_HIGH>,
+                         <GIC_SPI 163 IRQ_TYPE_LEVEL_HIGH>,
+                         <GIC_SPI 164 IRQ_TYPE_LEVEL_HIGH>;
+            #address-cells = <3>;
+            #size-cells = <2>;
+            bus-range = <0 4>;
+            device_type = "pci";
+            ranges = <0x82000000 0 0x20d100000 0 0x20d100000 0x100000>,
+                     <0x81000000 0 0x20d200000 0 0x20d200000 0x100000>;
+            num-lanes = <1>;
+            max-link-speed = <2>; /* 2.5 GT/s */
+            aspm-states = <0x3>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 127>; /* PS_PCIE */
+            status = "okay";
+
+            wifi@0,0 {
+                compatible = "brcm,bcm4350";
+                reg = <0x80000000 0 0 0 0>;
+                interrupt-parent = <&aic>;
+                interrupts = <GIC_SPI 165 IRQ_TYPE_LEVEL_HIGH>;
+                /* Firmware loaded from ADT */
+                status = "okay";
+            };
+        };
+
+        /* DART IOMMU for PCIe */
+        dart_apcie1: iommu@2602002000 {
+            compatible = "apple,t7000-dart";
+            reg = <0x6 0x02002000 0x0 0x2000>;
+            #iommu-cells = <0>;
+            power-domains = <&pmgr 127>; /* PS_PCIE */
+            status = "okay";
+        };
+
+        /* Pin Control */
+        pinctrl: pinctrl@20e400000 {
+            compatible = "apple,t7001-pinctrl";
+            reg = <0x2 0x0e400000 0x0 0x40000>;
+            #address-cells = <1>;
+            #size-cells = <1>;
+            status = "okay";
+
+            spi3_pins: spi3-pins {
+                pins = "PIN51";
+                function = "periph1"; /* CS0 function 1 */
+                status = "okay";
+            };
+
+            uart3_pins: uart3-pins {
+                pins = "PIN...", "PIN...";
+                function = "periph2";
+                status = "okay";
+            };
+
+            uart5_pins: uart5-pins {
+                pins = "PIN...";
+                function = "periph2";
+                status = "okay";
+            };
+        };
+
+        /* ARMv8 Architected Timer (24 MHz) */
+        timer: timer@20e400000 {
+            compatible = "arm,armv8-timer";
+            interrupt-parent = <&aic>;
+            interrupts = <GIC_PPI 13 IRQ_TYPE_LEVEL_LOW>,  /* Secure PPI */
+                         <GIC_PPI 14 IRQ_TYPE_LEVEL_LOW>,  /* Non-secure PPI */
+                         <GIC_PPI 11 IRQ_TYPE_LEVEL_LOW>,  /* Virtual PPI */
+                         <GIC_PPI 10 IRQ_TYPE_LEVEL_LOW>;  /* Hypervisor PPI */
+            status = "okay";
+            clock-frequency = <24000000>;
+        };
+    };
+
+    /* Thermal zones */
+    thermal-zones {
+        cpu-thermal {
+            polling-delay = <1000>;
+            trip-points {
+                cpu-crit {
+                    temperature = <100000>;
+                    type = "critical";
+                };
+            };
+            status = "okay";
+        };
+    };
+};
+
+/* Aliases for bootloader and platform expert */
+aliases {
+    serial0 = &uart3; /* Console on UART3 */
+    gpu = &gpu;
+    display = &display;
+    spi3 = &spi3;
+    usb = &usb;
+    pcie = &pcie;
+};
+
+/* XNU-specific platform expert hints */
+platform-expert {
+    compatible = "apple,j81-platform-expert";
+    status = "okay";
+};

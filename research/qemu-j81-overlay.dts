@@ -1,0 +1,438 @@
+/*
+ * J81 Device Tree Overlay for QEMU virt machine
+ *
+ * This overlay adds J81-specific hardware nodes to the QEMU virt base DTB.
+ * The base QEMU virt machine provides:
+ * - ARMv8 cores (cortex-a57)
+ * - GICv3 interrupt controller at 0x8000000
+ * - ARM architected timer
+ * - PL011 UART at 0x9000000
+ * - virtio-mmio at 0xa000000
+ *
+ * This overlay adds J81-specific devices at their real physical addresses
+ * (0x2_0e000000 and up) by mapping them into the QEMU address space.
+ *
+ * Note: In simulation, we use mocks for hardware that cannot be fully emulated.
+ * The PMGR, PMIC, GPU, Display, SPI3, UART3/5, PCIe, ASP, USB, etc. are
+ * represented as device tree nodes with "status = "mocked"" to indicate
+ * they have no functional simulation backend.
+ */
+
+/ {
+    /* Override model to identify as J81 simulation */
+    model = "iPad Air 2 (J81) QEMU Simulation";
+
+    chosen {
+        /* Simulation boot args */
+        bootargs = "console=ttyAMA0 earlycon root=/dev/vda ipad_sim=1";
+        stdout-path = "serial0:115200n8";
+    };
+
+    /* Memory remains 2GB as in J81 */
+    memory@0 {
+        device_type = "memory";
+        reg = <0x0 0x00000000 0x0 0x80000000>; /* 2 GB */
+    };
+
+    /* CPU topology: 3x Typhoon cores (simulated as cortex-a57) */
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        cpu@0 {
+            device_type = "cpu";
+            compatible = "apple,typhoon", "arm,cortex-a57";
+            reg = <0>;
+            enable-method = "psci";
+            cpu-id = <0>;
+            clocks = <&pmgr 0>;
+            clock-names = "cpu";
+            operating-points-v2 = <&cpu_opp>;
+            status = "okay";
+        };
+
+        cpu@1 {
+            device_type = "cpu";
+            compatible = "apple,typhoon", "arm,cortex-a57";
+            reg = <1>;
+            enable-method = "psci";
+            cpu-id = <1>;
+            clocks = <&pmgr 0>;
+            clock-names = "cpu";
+            operating-points-v2 = <&cpu_opp>;
+            status = "okay";
+        };
+
+        cpu@2 {
+            device_type = "cpu";
+            compatible = "apple,typhoon", "arm,cortex-a57";
+            reg = <2>;
+            enable-method = "psci";
+            cpu-id = <2>;
+            clocks = <&pmgr 0>;
+            clock-names = "cpu";
+            operating-points-v2 = <&cpu_opp>;
+            status = "okay";
+        };
+    };
+
+    /* CPU OPP table - A8X Typhoon frequencies */
+    cpu_opp: opp-table-cpu {
+        compatible = "operating-points-v2";
+        opp-600000000 {
+            opp-hz = /bits/ 64 <600000000>;
+            opp-level = <0>;
+            opp-microvolt = <850000>;
+        };
+        opp-800000000 {
+            opp-hz = /bits/ 64 <800000000>;
+            opp-level = <1>;
+            opp-microvolt = <900000>;
+        };
+        opp-1000000000 {
+            opp-hz = /bits/ 64 <1000000000>;
+            opp-level = <2>;
+            opp-microvolt = <950000>;
+        };
+        opp-1200000000 {
+            opp-hz = /bits/ 64 <1200000000>;
+            opp-level = <3>;
+            opp-microvolt = <1000000>;
+        };
+        opp-1500000000 {
+            opp-hz = /bits/ 64 <1500000000>;
+            opp-level = <4>;
+            opp-microvolt = <1100000>;
+        };
+    };
+
+    /* SoC container for J81-specific devices */
+    soc {
+        compatible = "apple,t7001", "simple-bus";
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges = <0x0 0x0 0x0 0x0 0x0 0x0 0x20000000>; /* Map 512MB at 0x2_00000000 */
+
+        /* PMGR (Power Manager) - MOCKED */
+        pmgr: power-manager@e000000 {
+            compatible = "apple,pmgr-t7001", "apple,mock-pmgr";
+            reg = <0x0 0xe000000 0x0 0x40000>;
+            #power-domain-cells = <1>;
+            #clock-cells = <1>;
+            #reset-cells = <1>;
+            status = "mocked";
+
+            /* Key PMGR gates referenced by drivers */
+            ps_gfx: power-domain@7c {
+                reg = <124>; /* PS_GFX - GPU */
+                status = "mocked";
+            };
+
+            ps_disp: power-domain@7d {
+                reg = <125>; /* PS_DISP - Display */
+                status = "mocked";
+            };
+
+            ps_dwi: power-domain@7e {
+                reg = <126>; /* PS_DWI - Display Wrapper (always-on) */
+                status = "mocked";
+            };
+
+            ps_pcie: power-domain@7f {
+                reg = <127>; /* PS_PCIE - PCIe */
+                status = "mocked";
+            };
+        };
+
+        /* AIC (Apple Interrupt Controller) - MOCKED */
+        aic: interrupt-controller@e400000 {
+            compatible = "apple,aic-t7001", "apple,mock-aic";
+            reg = <0x0 0xe400000 0x0 0x400000>;
+            interrupt-controller;
+            #interrupt-cells = <3>;
+            interrupt-parent = <&aic>;
+            status = "mocked";
+        };
+
+        /* D2207 PMIC - MOCKED */
+        pmic@3c {
+            compatible = "apple,d2207-pmu", "apple,mock-pmic";
+            reg = <0x3c>;
+            status = "mocked";
+
+            rtc {
+                compatible = "apple,d2207-rtc", "apple,mock-rtc";
+                status = "mocked";
+            };
+
+            backlight {
+                compatible = "apple,d2207-backlight", "apple,mock-backlight";
+                pwm-names = "backlight";
+                status = "mocked";
+            };
+
+            charger {
+                compatible = "apple,d2207-charger", "apple,mock-charger";
+                status = "mocked";
+            };
+
+            gpio2 {
+                compatible = "apple,d2207-gpio", "apple,mock-gpio";
+                gpio-controller;
+                #gpio-cells = <2>;
+                status = "mocked";
+            };
+        };
+
+        /* GPU (PowerVR G13G / T7001) - MOCKED */
+        gpu: gpu@1000000 {
+            compatible = "apple,t7001-gpu", "apple,mock-gpu";
+            reg = <0x0 0x1000000 0x0 0x100000>,   /* rgx: Rogue registers */
+                  <0x0 0x1e00000 0x0 0x100000>,   /* fender: Apple power block */
+                  <0x0 0xe000000 0x0 0x40000>,    /* pmgr: PS_GFX, PLL, MISC_ACG */
+                  <0x0 0x1f00000 0x0 0x101000>;   /* bridges: two bridges */
+            reg-names = "rgx", "fender", "pmgr", "bridges";
+            interrupt-parent = <&aic>;
+            interrupts = <0 134 0x4>,
+                         <0 135 0x4>,
+                         <0 136 0x4>,
+                         <0 137 0x4>,
+                         <0 138 0x4>; /* firmware interrupt */
+            firmware-name = "apple/gfx-t7001.bin";
+            power-domains = <&pmgr 124>; /* PS_GFX gate */
+            operating-points-v2 = <&gpu_opp>;
+            status = "mocked";
+        };
+
+        gpu_opp: opp-table-gpu {
+            compatible = "operating-points-v2";
+            opp-365000000 { opp-hz = /bits/ 64 <365000000>; opp-level = <1>; };
+            opp-450000000 { opp-hz = /bits/ 64 <450000000>; opp-level = <2>; };
+            opp-500000000 { opp-hz = /bits/ 64 <500000000>; opp-level = <3>; };
+            opp-550000000 { opp-hz = /bits/ 64 <550000000>; opp-level = <4>; };
+        };
+
+        /* Display Controller (adbe) - MOCKED */
+        display: display@e800000 {
+            compatible = "apple,t7001-adbe", "apple,mock-display";
+            reg = <0x0 0xe800000 0x0 0x100000>;
+            interrupt-parent = <&aic>;
+            interrupts = <0 130 0x4>;
+            power-domains = <&pmgr 125>; /* PS_DISP gate */
+            ports {
+                #address-cells = <1>;
+                #size-cells = <0>;
+                port@0 {
+                    reg = <0>;
+                    display_out: endpoint {
+                        remote-endpoint = <&gpu_out>;
+                    };
+                };
+            };
+            status = "mocked";
+        };
+
+        gpu {
+            ports {
+                #address-cells = <1>;
+                #size-cells = <0>;
+                port@0 {
+                    reg = <0>;
+                    gpu_out: endpoint {
+                        remote-endpoint = <&display_out>;
+                    };
+                };
+            };
+        };
+
+        /* SPI3 Touch Controller - MOCKED */
+        spi3: spi@a08c000 {
+            compatible = "apple,s5l8960x-spi", "apple,mock-spi";
+            reg = <0x0 0xa08c000 0x0 0x1000>;
+            interrupt-parent = <&aic>;
+            interrupts = <0 155 0x4>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 0>;
+            pinctrl-names = "default";
+            pinctrl-0 = <&spi3_pins>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            status = "mocked";
+
+            touch@0 {
+                compatible = "apple,j81-touchscreen", "apple,mock-touch";
+                reg = <0>;
+                spi-max-frequency = <10000000>;
+                interrupt-parent = <&aic>;
+                interrupts = <0 156 0x4>;
+                status = "mocked";
+            };
+        };
+
+        /* UART3 - Bluetooth - MOCKED */
+        uart3: serial@a0cc000 {
+            compatible = "apple,t7001-uart", "apple,mock-uart";
+            reg = <0x0 0xa0cc000 0x0 0x1000>;
+            interrupt-parent = <&aic>;
+            interrupts = <0 157 0x4>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 0>;
+            pinctrl-names = "default";
+            pinctrl-0 = <&uart3_pins>;
+            status = "mocked";
+        };
+
+        /* UART5 - Battery HDQ - MOCKED */
+        uart5: serial@a0e8000 {
+            compatible = "apple,t7001-uart", "apple,mock-uart";
+            reg = <0x0 0xa0e8000 0x0 0x1000>;
+            interrupt-parent = <&aic>;
+            interrupts = <0 158 0x4>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 0>;
+            pinctrl-names = "default";
+            pinctrl-0 = <&uart5_pins>;
+            status = "mocked";
+
+            battery@0 {
+                compatible = "ti,bq27xxx", "apple,mock-battery";
+                reg = <0>;
+                status = "mocked";
+            };
+        };
+
+        /* USB DWC2 - MOCKED */
+        usb: usb@c100000 {
+            compatible = "apple,t7001-dwc2", "apple,mock-usb";
+            reg = <0x0 0xc100000 0x0 0x100000>;
+            interrupt-parent = <&aic>;
+            interrupts = <0 159 0x4>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 0>;
+            phys = <&usb_phy>;
+            phy-names = "usb2-phy";
+            status = "mocked";
+        };
+
+        usb_phy: phy@c200000 {
+            compatible = "apple,t7001-usb-phy", "apple,mock-phy";
+            reg = <0x0 0xc200000 0x0 0x10000>;
+            #phy-cells = <0>;
+            status = "mocked";
+        };
+
+        /* ASP/ANS1 Storage - MOCKED */
+        asp: storage@8040000 {
+            compatible = "apple,asp", "apple,mock-asp";
+            reg = <0x0 0x8040000 0x0 0x100000>;
+            interrupt-parent = <&aic>;
+            interrupts = <0 160 0x4>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 0>;
+            firmware-name = "apple/rtkit-asp.bin";
+            status = "mocked";
+        };
+
+        /* PCIe Controller (WiFi BCM4350) - MOCKED */
+        pcie: pcie@d000000 {
+            compatible = "apple,t7001-pcie", "apple,mock-pcie";
+            reg = <0x0 0xd000000 0x0 0x100000>;
+            interrupt-parent = <&aic>;
+            interrupts = <0 161 0x4>,
+                         <0 162 0x4>,
+                         <0 163 0x4>,
+                         <0 164 0x4>;
+            #address-cells = <3>;
+            #size-cells = <2>;
+            bus-range = <0 4>;
+            device_type = "pci";
+            ranges = <0x82000000 0 0xd100000 0 0xd100000 0x100000>,
+                     <0x81000000 0 0xd200000 0 0xd200000 0x100000>;
+            num-lanes = <1>;
+            max-link-speed = <2>; /* 2.5 GT/s */
+            aspm-states = <0x3>;
+            clocks = <&pmgr 0>;
+            power-domains = <&pmgr 127>; /* PS_PCIE */
+            status = "mocked";
+
+            wifi@0,0 {
+                compatible = "brcm,bcm4350", "apple,mock-wifi";
+                reg = <0x80000000 0 0 0 0>;
+                interrupt-parent = <&aic>;
+                interrupts = <0 165 0x4>;
+                status = "mocked";
+            };
+        };
+
+        /* DART IOMMU for PCIe - MOCKED */
+        dart_apcie1: iommu@2002000 {
+            compatible = "apple,t7000-dart", "apple,mock-dart";
+            reg = <0x0 0x2002000 0x0 0x2000>;
+            #iommu-cells = <0>;
+            power-domains = <&pmgr 127>; /* PS_PCIE */
+            status = "mocked";
+        };
+
+        /* Pin Control - MOCKED */
+        pinctrl: pinctrl@e400000 {
+            compatible = "apple,t7001-pinctrl", "apple,mock-pinctrl";
+            reg = <0x0 0xe400000 0x0 0x40000>;
+            #address-cells = <1>;
+            #size-cells = <1>;
+            status = "mocked";
+
+            spi3_pins: spi3-pins {
+                pins = "PIN51";
+                function = "periph1";
+                status = "mocked";
+            };
+
+            uart3_pins: uart3-pins {
+                pins = "PIN...", "PIN...";
+                function = "periph2";
+                status = "mocked";
+            };
+
+            uart5_pins: uart5-pins {
+                pins = "PIN...";
+                function = "periph2";
+                status = "mocked";
+            };
+        };
+
+        /* Timer - Uses QEMU's ARM architected timer */
+        timer: timer@e400000 {
+            compatible = "arm,armv8-timer";
+            interrupt-parent = <&intc>;
+            interrupts = <1 13 0x4>,
+                         <1 14 0x4>,
+                         <1 11 0x4>,
+                         <1 10 0x4>;
+            status = "okay";
+        };
+    };
+
+    /* Thermal zones - MOCKED */
+    thermal-zones {
+        cpu-thermal {
+            polling-delay = <1000>;
+            trip-points {
+                cpu-crit {
+                    temperature = <100000>;
+                    type = "critical";
+                };
+            };
+            status = "mocked";
+        };
+    };
+
+    /* Aliases for bootloader */
+    aliases {
+        serial0 = &uart3; /* Console on UART3 for Bluetooth/UART3 */
+        gpu = &gpu;
+        display = &display;
+        spi3 = &spi3;
+        usb = &usb;
+        pcie = &pcie;
+    };
+};

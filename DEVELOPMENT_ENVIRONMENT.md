@@ -30,7 +30,7 @@
 | xcodebuild | /usr/bin/xcodebuild | Xcode CLI | ✅ VERIFIED |
 
 ### Missing / To Install
-- [ ] **dtc** (Device Tree Compiler) — `brew install dtc`
+- [x] **dtc** (Device Tree Compiler) — `brew install dtc` ✅ INSTALLED
 - [ ] **img4tool** — For kernelcache manipulation
 - [ ] **kmodsign** — Kernel module signing (Xcode)
 - [ ] **ldid** — Link identity editor (for entitlements)
@@ -38,8 +38,8 @@
 - [ ] **irecovery** — iBoot interaction
 - [ ] **ipwndfu** — checkm8 exploitation
 - [ ] **pongoOS** — Bootloader payload
-- [ ] **qemu-system-aarch64** — Emulation testing
-- [ ] **XNU build dependencies** — See below
+- [x] **qemu-system-aarch64** — Emulation testing ✅ INSTALLED (v11.1.4)
+- [ ] **XNU build dependencies** — Requires full Xcode + iOS SDK + KDK (see below)
 
 ---
 
@@ -65,6 +65,37 @@ git checkout xnu-8796  # Tag for iPadOS 16 kernel
 # Build dependencies (from XNU source)
 # See BUILD.md in XNU root
 ```
+
+### Xcode / SDK Requirements (CRITICAL)
+
+| Component | Required Version | Status | Notes |
+|-----------|-----------------|--------|-------|
+| **Xcode** | 15.x (iOS 17 SDK era) | ❌ NOT INSTALLED | Only CommandLineTools present |
+| **iOS SDK** | iphoneos SDK | ❌ MISSING | Required for ARM64 kernel build |
+| **KDK (Kernel Development Kit)** | Matching Xcode version | ❌ MISSING | Required for KEXT development |
+| **macOS SDK** | macosx SDK | ✅ PRESENT | From CommandLineTools |
+
+**XNU 8796 Build Requirements (Verified from Build Failures):**
+- `migcom` — Mach Interface Generator compiler (from Xcode)
+- `iig` — Interface Generator (from Xcode)  
+- `availability.pl` — Availability property list (from iOS SDK)
+- `$(SDKROOT)/usr/include` — iOS SDK headers
+- `$(SDKROOT)/System/Library/Frameworks/Kernel.framework` — KDK
+
+**Attempted Build Command (FAILED):**
+```bash
+make SDKROOT=iphoneos ARCH_CONFIGS=ARM64 KERNEL_CONFIGS=RELEASE
+# Error: xcrun: error: unable to find SDK "iphoneos"
+# Error: migcom: command not found
+# Error: iig: command not found
+# Error: availability.pl: No such file
+```
+
+**ios-sweet Patches Applied (Partial Relief):**
+- Patch 0001: Cross-platform build fixes
+- Patch 0002: Missing header workarounds
+- Patch 0009: ARM64 compilation fixes
+- **Result:** Still requires iOS SDK + KDK for kernel binary production
 
 ### ARM64 Cross-Compilation Configuration
 
