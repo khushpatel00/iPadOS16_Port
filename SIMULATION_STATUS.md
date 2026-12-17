@@ -92,30 +92,32 @@
 | apple_a8x.c Backport | ✅ Added | osfmk/arm64/apple_a8x.c |
 | pe_cpu_t7001.c | ✅ Added | pexpert/arm/pe_cpu_t7001.c |
 | PMGR Mock Driver | ✅ Added | osfmk/arm64/pmgr_mock.c/.h |
+| T7001 Cache Line Defs | ✅ Added | proc_reg.h: MMU_I_CLINE=6, MMU_CLINE=6 |
+| arm64e Exception for T7001 | ✅ Added | MakeInc.def: A8X has no pointer auth |
 | QEMU Test Build | 🟡 IN PROGRESS | Build in progress, missing Kernel.framework |
 
 ## Xcode/SDK Requirements (Verified from Build Failures)
 
 | Component | Required | Status | Source |
 |-----------|----------|--------|--------|
-| Xcode | 15.x+ | ❌ MISSING | App Store / Developer Portal |
-| iOS SDK (iphoneos) | Matching Xcode | ❌ MISSING | Xcode installation |
+| Xcode | 15.x+ | ✅ INSTALLED | Xcode 27.3 (Build 27C47) |
+| iOS SDK (iphoneos) | Matching Xcode | ✅ INSTALLED | iPhoneOS27.3.sdk |
 | KDK (Kernel Development Kit) | Matching Xcode | ❌ MISSING | Apple Developer Program |
-| migcom | Mach IPC generator | ❌ MISSING | Xcode |
-| iig | Interface Generator | ❌ MISSING | Xcode |
-| availability.pl | Availability data | ❌ MISSING | iOS SDK |
+| migcom | Mach IPC generator | ✅ AVAILABLE | Xcode toolchain |
+| iig | Interface Generator | ✅ AVAILABLE | Xcode toolchain |
+| availability.pl | Availability data | ✅ AVAILABLE | ios-sweet patch + local copy |
 
-**Build Blockers:**
-- `xcrun: error: unable to find SDK "iphoneos"` — No iOS SDK installed
-- `migcom: command not found` — Part of Xcode
-- `iig: command not found` — Part of Xcode  
-- `availability.pl: No such file` — Part of iOS SDK
+**Current Build Blockers:**
+- `missing Kernel.framework` — iOS SDK lacks Kernel.framework (using macOS SDK fallback)
+- `missing libsa EXPORT_HDRS` — Build system expects EXPORT_HDRS/libsa directory
+- `missing version number in '-mmacosx-version-min='` — SDKROOT not properly detected
+- `Missing KDK` — Some KEXTs won't build without Kernel Development Kit
 
-**ios-sweet Patches (Partial Relief):**
+**ios-sweet Patches Applied:**
 - 0001: Cross-platform build fixes
 - 0002: Missing header workarounds
 - 0009: ARM64 compilation fixes
-- **Result:** Still requires iOS SDK + KDK for kernel binary production
+- **Result:** Source compiles, but linking fails due to missing Kernel.framework in iOS SDK
 
 ---
 
@@ -129,7 +131,7 @@
 | QEMU J81 Overlay | ✅ Created | research/qemu-j81-overlay.dts, DTB compiles |
 | PMGR Mock | ✅ Implemented | osfmk/arm64/pmgr_mock.c/.h |
 | Test Makefile | ✅ Created | research/xnu/test/Makefile |
-| Kernel Boot Test | 🔴 Blocked | Cannot build kernel (needs Xcode + iOS SDK + KDK) |
+| Kernel Boot Test | 🟡 IN PROGRESS | Build in progress, missing Kernel.framework |
 
 ---
 

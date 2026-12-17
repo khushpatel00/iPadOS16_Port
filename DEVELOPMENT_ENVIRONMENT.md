@@ -96,6 +96,12 @@ make SDKROOT=iphoneos ARCH_CONFIGS=ARM64 KERNEL_CONFIGS=RELEASE MACHINE_CONFIGS=
 - Patch 0009: ARM64 compilation fixes
 - **Result:** Can compile source files, but iOS SDK missing Kernel.framework blocks linking
 
+**Current Build Blockers:**
+1. Missing `$(SDKROOT)/System/Library/Frameworks/Kernel.framework/Versions/A/PrivateHeaders/platform` — iOS SDK lacks Kernel.framework PrivateHeaders
+2. Missing `$(SDKROOT)/usr/local/include/kernel` — iOS SDK lacks kernel headers in usr/local/include
+3. Missing `$(OBJROOT)/EXPORT_HDRS/libsa` — Build system expects EXPORT_HDRS/libsa directory
+4. Missing version number in '-mmacosx-version-min=' — SDKROOT detection issue when using local SDK overlay
+
 ### ARM64 Cross-Compilation Configuration
 
 **Target:** `arm64-apple-darwin` (iOS/iPadOS kernel)
