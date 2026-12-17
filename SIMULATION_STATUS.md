@@ -85,14 +85,14 @@
 
 | Item | Status | Notes |
 |------|--------|-------|
-| XNU Cross-Compilation | 🔴 BLOCKED | Requires full Xcode 15+ + iOS SDK + KDK |
+| XNU Cross-Compilation | 🟡 IN PROGRESS | Xcode 27.3 + iPhoneOS27.3 SDK installed |
 | CommandLineTools Only | ✅ Available | macOS SDK only, no iOS SDK |
 | ios-sweet Patches | ✅ Applied | 0001, 0002, 0009 |
 | T7001 Board Config | ✅ Added | board_config.h, T7001.h, MakeInc.def |
 | apple_a8x.c Backport | ✅ Added | osfmk/arm64/apple_a8x.c |
 | pe_cpu_t7001.c | ✅ Added | pexpert/arm/pe_cpu_t7001.c |
 | PMGR Mock Driver | ✅ Added | osfmk/arm64/pmgr_mock.c/.h |
-| QEMU Test Build | 🔴 BLOCKED | Cannot build without iOS SDK |
+| QEMU Test Build | 🟡 IN PROGRESS | Build in progress, missing Kernel.framework |
 
 ## Xcode/SDK Requirements (Verified from Build Failures)
 

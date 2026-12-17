@@ -70,32 +70,31 @@ git checkout xnu-8796  # Tag for iPadOS 16 kernel
 
 | Component | Required Version | Status | Notes |
 |-----------|-----------------|--------|-------|
-| **Xcode** | 15.x (iOS 17 SDK era) | ❌ NOT INSTALLED | Only CommandLineTools present |
-| **iOS SDK** | iphoneos SDK | ❌ MISSING | Required for ARM64 kernel build |
+| **Xcode** | 15.x (iOS 17 SDK era) | ✅ INSTALLED | Xcode 27.3 (Build 27C47) |
+| **iOS SDK** | iphoneos SDK | ✅ INSTALLED | iPhoneOS27.3.sdk available |
 | **KDK (Kernel Development Kit)** | Matching Xcode version | ❌ MISSING | Required for KEXT development |
-| **macOS SDK** | macosx SDK | ✅ PRESENT | From CommandLineTools |
+| **macOS SDK** | macosx SDK | ✅ PRESENT | From Xcode installation |
 
 **XNU 8796 Build Requirements (Verified from Build Failures):**
-- `migcom` — Mach Interface Generator compiler (from Xcode)
-- `iig` — Interface Generator (from Xcode)  
-- `availability.pl` — Availability property list (from iOS SDK)
-- `$(SDKROOT)/usr/include` — iOS SDK headers
-- `$(SDKROOT)/System/Library/Frameworks/Kernel.framework` — KDK
+- `migcom` — Mach Interface Generator compiler (from Xcode) ✅
+- `iig` — Interface Generator (from Xcode) ✅  
+- `availability.pl` — Availability property list (from iOS SDK) ✅ (included in ios-sweet)
+- `$(SDKROOT)/usr/include` — iOS SDK headers ✅
+- `$(SDKROOT)/System/Library/Frameworks/Kernel.framework` — KDK ❌ (using macOS SDK Kernel.framework as fallback)
 
-**Attempted Build Command (FAILED):**
+**Build Command Status (IN PROGRESS):**
 ```bash
-make SDKROOT=iphoneos ARCH_CONFIGS=ARM64 KERNEL_CONFIGS=RELEASE
-# Error: xcrun: error: unable to find SDK "iphoneos"
-# Error: migcom: command not found
-# Error: iig: command not found
-# Error: availability.pl: No such file
+make SDKROOT=iphoneos ARCH_CONFIGS=ARM64 KERNEL_CONFIGS=RELEASE MACHINE_CONFIGS=T7001
+# Current status: Build fails due to missing Kernel.framework in iOS SDK
+# Using macOS SDK Kernel.framework as fallback
+# Need to populate iOS SDK with Kernel.framework or use cached SDK
 ```
 
 **ios-sweet Patches Applied (Partial Relief):**
 - Patch 0001: Cross-platform build fixes
 - Patch 0002: Missing header workarounds
 - Patch 0009: ARM64 compilation fixes
-- **Result:** Still requires iOS SDK + KDK for kernel binary production
+- **Result:** Can compile source files, but iOS SDK missing Kernel.framework blocks linking
 
 ### ARM64 Cross-Compilation Configuration
 
