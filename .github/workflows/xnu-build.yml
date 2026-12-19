@@ -271,7 +271,7 @@ jobs:
 
           if [ ! -f "$DTB" ]; then
             echo "Compiling DTB..."
-            dtc -I dts -O dtb -o "$DTB" research/xnu-j81-device-tree.dts
+            gcc -E -P -nostdinc -x assembler-with-cpp -I research/xnu/include research/xnu-j81-device-tree.dts | dtc -I dts -O dtb -o "$DTB" -
           fi
 
           echo "Testing QEMU with kernel: $KERNEL"
