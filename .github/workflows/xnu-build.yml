@@ -89,6 +89,11 @@ jobs:
             echo "::warning::KDK not found at $KDK_PATH - some KEXTs may not build"
           fi
 
+      - name: Install Required Packages
+        run: |
+          echo "=== Installing device-tree-compiler ==="
+          sudo apt-get install -y device-tree-compiler
+
       - name: Verify required tools
         run: |
           echo "=== Tool Versions ==="
