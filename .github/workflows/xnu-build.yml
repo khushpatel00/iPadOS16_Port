@@ -260,9 +260,9 @@ jobs:
           name: xnu-kernel-t7001-${{ env.KERNEL_CONFIG }}
           path: kernel/
 
-      - name: Install QEMU
+      - name: Install QEMU and DTC
         run: |
-          brew install qemu
+          brew install qemu dtc
 
       - name: Run QEMU quick test
         run: |
