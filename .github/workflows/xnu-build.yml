@@ -92,7 +92,7 @@ jobs:
       - name: Install Required Packages
         run: |
           echo "=== Installing device-tree-compiler ==="
-          sudo apt-get install -y device-tree-compiler
+          brew install dtc
 
       - name: Verify required tools
         run: |
